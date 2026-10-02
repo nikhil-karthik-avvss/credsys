@@ -1,0 +1,59 @@
+# Decisions Log
+
+## Implementation plan (restated, ≤40 lines)
+
+Build order follows the gated milestones in the brief, M0→M10. Each milestone:
+implement → tests → `pytest`/`ruff`/`mypy` green → update docs → commit.
+
+- M0: repo skeleton, pyproject (ruff+mypy strict+pytest+cov), forbidden-import
+  AST test for `crypto/scratch/`, doc stubs, `make check`.
+- M1: SHA-1/MD5/SHA-256, HMAC, HKDF, JCS canonicalization, Merkle tree,
+  classical ciphers (Caesar/Playfair/Hill/rail fence) — all with official vectors.
+- M2: AES-128/192/256 (S-box from GF(2^8) generator), DES/3DES, CBC/CTR modes,
+  encrypt-then-MAC AEAD (AES-256-CTR + HMAC-SHA256).
+- M3: RSA (Miller-Rabin keygen, PSS, OAEP, CRT), DH (RFC3526 group14), TOTP
+  (RFC6238), `CryptoProvider` protocol + Scratch/Library providers, differential tests.
+- M4: credential model, salted Merkle claim commitments, selective disclosure,
+  signed header with domain separation, PDF+QR, holder PoP.
+- M5: block/tx/PoW/validation rules, single-node chain, Merkle inclusion proofs.
+- M6: 3 validators, gossip, longest-valid-chain, checkpoints (2-of-3), witness
+  log, k-of-n trust registry.
+- M7: isolated signer service, maker-checker, issuance state machine + outbox,
+  envelope encryption, status lists.
+- M8: Argon2id auth, JWT-ish tokens, TOTP MFA, RBAC, FastAPI routes, Typer CLI.
+- M9: verification pipeline (11-step), minimal Jinja2+HTMX UI (4 pages), offline mode.
+- M10: attack demos, IDS (Snort rules + pyids fallback), benchmarks, docs, run_demo.sh.
+
+If budget runs short, cut in this order (last cut first): UI polish → offline
+mode → IDS-ledger anchoring → 3DES → OAEP. Never cut: scratch crypto+vectors,
+salted commitments, signed certs, PoW ledger+tamper demo, revocation, PoP,
+threat model.
+
+## Up-front decisions
+
+- **Decision:** Repo root is `security-mini-project/` itself (no nested `credsys/` wrapper dir), since it is already the git root. Package code lives under `src/credsys/`.
+  **Alternatives:** nest a `credsys/` subdirectory as literally shown in the brief's tree.
+  **Reason:** avoids a redundant directory level; the brief's tree is a layout spec, not a literal path requirement.
+
+- **Decision:** Default crypto provider for the running system is `library` (via `cryptography`/`hashlib`), `scratch` for lab demos and `--crypto scratch` CLI flag, selected by `CREDSYS_CRYPTO` env var.
+  **Reason:** explicit in brief Section 3.1.
+
+- **Decision:** RSA default key size 2048 bits for real flows; 1024 allowed only in fast test configurations, clearly flagged.
+  **Reason:** brief Section 3.2; balances test speed vs realism.
+
+- **Decision:** PoW difficulty defaults to a low leading-zero-bit target tuned so a demo block takes ~0.2-2s on a typical dev laptop; configurable via `--difficulty`.
+  **Reason:** brief Section 5.1; demo usability.
+
+- **Decision:** Checkpoint finality threshold is 2-of-3 validator signatures every N blocks (N configurable, default small for demo speed).
+  **Reason:** brief Section 5.2.
+
+- **Decision:** `hashlib.scrypt` is permitted *only* inside `signer/service.py` for wrapping the private-key-at-rest passphrase (outside `crypto/scratch/`), per the brief's explicit carve-out in Section 6.1.
+  **Reason:** brief Section 6.1 explicit exception to the scratch-only rule (isolation rule only restricts `crypto/scratch/`).
+
+- **Decision:** JWT-like access tokens are signed with scratch HMAC-SHA256 when `CREDSYS_CRYPTO=scratch`, library HMAC otherwise; custom minimal JWT encoder/decoder (header.payload.sig, base64url), not a third-party JWT lib (not in the allowed package list).
+  **Reason:** brief Section 7 preference + dependency allowlist in Section 1.
+
+- **Decision:** No Docker/compose until everything else (M0-M10) is complete; `docker-compose.yml` is optional and last.
+  **Reason:** brief Section 1 hard constraint.
+
+This log will be appended to as further non-obvious choices are made during implementation.
