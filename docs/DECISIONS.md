@@ -72,4 +72,32 @@ threat model.
   **Reason:** brief Section 3.1 requires the system to work under either
   provider, including signing paths used by issuance/verification.
 
+- **Decision:** k-of-n admin approval (brief Section 5.5) is implemented by
+  embedding a list of per-admin domain-tagged signatures in the
+  ISSUER_REGISTERED/KEY_ADDED/KEY_REVOKED transaction's own payload
+  (`trust_registry.py`), rather than as separate ADMIN_PROPOSAL/ADMIN_APPROVAL
+  transactions that accumulate across blocks. The outer `Transaction`
+  envelope's own signer/signature is not used for authorization on these tx
+  types — only the embedded approvals count.
+  **Alternatives considered:** multi-block proposal/approval accumulation
+  (closer to a literal reading of having ADMIN_PROPOSAL and ADMIN_APPROVAL as
+  the enforcement mechanism).
+  **Reason:** embedding avoids cross-block mutable proposal state (simpler to
+  validate a block in isolation, which matters for independent per-validator
+  revalidation in M6's network layer) while still satisfying the hard
+  requirement ("no single admin can approve an issuer or revoke a key alone").
+  ADMIN_PROPOSAL/ADMIN_APPROVAL transaction types are kept as an auxiliary,
+  admin-signed audit trail (useful for UI/CLI coordination) but are not
+  themselves load-bearing for enforcement.
+
+- **Decision:** multi-validator gossip/reorg (`ledger/network.py`) is
+  simulated as in-process Python objects (a `Validator` class per node) rather
+  than as three separately-running FastAPI/Uvicorn processes at the unit-test
+  level. Running them as real separate processes on different ports is done
+  in `scripts/run_demo.sh` / M7+ for the actual end-to-end demo.
+  **Reason:** the brief explicitly sanctions "simulated validators on one
+  machine" and asks that this be stated plainly (Section 0); unit-testing the
+  validation/reorg/finality logic in-process is faster and no less rigorous
+  than routing the same logic through HTTP for test purposes.
+
 This log will be appended to as further non-obvious choices are made during implementation.

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from credsys.crypto.provider import CryptoProvider, RSAKeyData
 from credsys.ledger import pow as pow_mod
+from credsys.ledger import trust_registry
 from credsys.ledger.block import Block, compute_merkle_root, genesis_block
 from credsys.ledger.tx import Transaction, TxType, verify_tx_signature
 
@@ -54,6 +55,7 @@ class StatusListRecord:
 @dataclass
 class State:
     admin_keys: dict[str, RSAKeyData] = field(default_factory=dict)
+    admin_approval_threshold: int = trust_registry.DEFAULT_THRESHOLD
     issuers: set[str] = field(default_factory=set)
     keys: dict[str, KeyRecord] = field(default_factory=dict)  # key_id -> record
     certs: dict[str, CertRecord] = field(default_factory=dict)  # cert_id -> record
@@ -65,8 +67,13 @@ class State:
         return copy.deepcopy(self)
 
 
-def new_state(admin_public_keys: dict[str, RSAKeyData]) -> State:
-    return State(admin_keys=dict(admin_public_keys))
+def new_state(
+    admin_public_keys: dict[str, RSAKeyData],
+    admin_approval_threshold: int = trust_registry.DEFAULT_THRESHOLD,
+) -> State:
+    return State(
+        admin_keys=dict(admin_public_keys), admin_approval_threshold=admin_approval_threshold
+    )
 
 
 def _is_key_valid_at_height(record: KeyRecord, height: int) -> bool:
@@ -119,8 +126,22 @@ def _verify_signer_is_admin(provider: CryptoProvider, state: State, tx: Transact
 
 
 def _apply_admin_tx(provider: CryptoProvider, state: State, tx: Transaction, height: int) -> None:
-    _verify_signer_is_admin(provider, state, tx)
-    payload = tx.payload
+    """ISSUER_REGISTERED / KEY_ADDED / KEY_REVOKED all require k-of-n admin
+    approval (brief Section 5.5): the tx's own top-level signer/signature is
+    NOT trusted for authorization here -- only the `approvals` list embedded
+    in the payload counts, each checked against a distinct known admin key.
+    No single admin key can ever satisfy `admin_approval_threshold >= 2` alone.
+    """
+    payload = dict(tx.payload)
+    approvals = payload.pop("approvals", [])
+    valid = trust_registry.count_valid_distinct_approvals(
+        provider, state.admin_keys, tx.type.value, payload, approvals
+    )
+    if valid < state.admin_approval_threshold:
+        raise ChainError(
+            f"{tx.type.value} requires {state.admin_approval_threshold} distinct valid admin "
+            f"approvals, got {valid}"
+        )
 
     if tx.type is TxType.ISSUER_REGISTERED:
         issuer_id = payload["issuer_id"]

@@ -150,3 +150,47 @@ Next: M5 (block/tx/PoW/validation rules, single-node ledger, inclusion proofs).
 Nothing newly cut. k-of-n admin approval (trust_registry), multi-validator
 gossip/reorg/checkpoints, and the external witness are M6, as planned.
 Next: M6 (3 validators, gossip, reorg, checkpoints, witness, trust registry).
+
+## M6 — Multi-validator network: gossip, reorg, checkpoints, witness, trust registry
+- `ledger/trust_registry.py` + `chain.py` rework: ISSUER_REGISTERED/KEY_ADDED/
+  KEY_REVOKED now require k-of-n (default 2-of-3) domain-tagged admin
+  approvals embedded in the tx payload — a single admin's signature can never
+  satisfy the threshold (tested directly), signing twice with the same admin
+  doesn't double-count, and a forged per-admin signature doesn't count. Admins
+  structurally cannot issue certificates (they're never added to `state.keys`,
+  so a CERT_ANCHORED "signed" by an admin key is rejected as an unregistered
+  issuer key) — separation of duties, tested directly.
+- `ledger/checkpoint.py`: validator-signed `(height, block_hash)` checkpoints
+  under their own domain tag; final at >= threshold distinct valid
+  signatures. Tested: threshold met/not-met, same-validator-twice doesn't
+  double-count, forged signature rejected, signature is bound to the exact
+  (height, hash) pair.
+  `ledger/witness.py`: an independent, self-hash-chained log of head hashes.
+  `detect_rewrite()` models the scenario where a colluding set of validators
+  rewrites history and recomputes PoW for the same height — the ledger's own
+  data is internally consistent, but disagrees with what the witness recorded
+  earlier. Documented as a simulation (one extra log, not a separate
+  organization) with the honest caveat this doesn't stop a truly isolated
+  single-operator deployment with no external witness at all.
+- `ledger/network.py`: `Validator` class (per-node independent chain + state),
+  `receive_block` (sequential extension, rejects invalid blocks without
+  raising), `try_adopt_chain` (full independent re-validation from genesis,
+  heaviest-cumulative-work selection, and a hard floor at
+  `finalized_height` so a reorg can never rewrite checkpointed history),
+  `restart_from_blocks` (resync by replaying a persisted block log through
+  full revalidation, never trusting saved state directly). Simulated
+  in-process on one machine per the brief's own "simulated validators"
+  framing (decision recorded in DECISIONS.md) — real separate processes come
+  in `scripts/run_demo.sh` later.
+- Gates: 191 unit tests (gossip propagation, malicious-validator-tx rejection,
+  fork resolution by cumulative work, reorg-cannot-rewrite-finalized-history,
+  and restart/resync all directly tested), 92% coverage on `ledger/`,
+  ruff/mypy clean.
+
+## Deferred so far (updated)
+Nothing newly cut. M6's network/checkpoint/witness logic is unit-tested
+in-process; wiring 3 real validator processes behind FastAPI/Uvicorn on
+separate ports is deferred to `scripts/run_demo.sh` (M10), consistent with
+the brief's "simulated validators on one machine" framing.
+Next: M7 (isolated signer service, maker-checker, issuance state machine +
+outbox, envelope-encrypted storage, status lists).
