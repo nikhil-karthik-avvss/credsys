@@ -21,6 +21,8 @@ DH_TRANSCRIPT = b"credsys/1/dh-transcript\x00"
 STATUS_LIST = b"credsys/1/status-list\x00"
 PROOF_OF_POSSESSION = b"credsys/1/pop\x00"
 WITNESS_HEAD = b"credsys/1/witness-head\x00"
+APPROVAL_TOKEN = b"credsys/1/approval-token\x00"
+SIGNER_LOG_ENTRY = b"credsys/1/signer-log\x00"
 
 
 def domain_hash(provider: CryptoProvider, tag: bytes, payload: object) -> bytes:

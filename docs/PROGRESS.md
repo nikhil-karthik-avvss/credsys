@@ -194,3 +194,46 @@ separate ports is deferred to `scripts/run_demo.sh` (M10), consistent with
 the brief's "simulated validators on one machine" framing.
 Next: M7 (isolated signer service, maker-checker, issuance state machine +
 outbox, envelope-encrypted storage, status lists).
+
+## M7 — Signer service, maker-checker, issuance state machine, storage, status lists
+- `storage/envelope.py`: envelope encryption — fresh random 32-byte data key
+  per document, sealed with the system AEAD, itself wrapped under an
+  HKDF-derived master key; wrong master key, cross-document key reuse, and
+  associated-data mismatches all tested as rejected.
+- `credential/status_list.py`: 2-bit-per-entry (ACTIVE/SUSPENDED/REVOKED)
+  bitstring, zlib-compressed, signed under `STATUS_LIST` with
+  (list_id, version, list_hash) bound into the signature so a version bump or
+  content tamper both invalidate the old signature.
+  New domain tags `APPROVAL_TOKEN` and `SIGNER_LOG_ENTRY` added (distinctness
+  re-verified by the existing cross-domain test).
+- `auth/approval.py`: maker-checker `ApprovalToken` — a checker signs a short-
+  lived token bound to the exact (maker_id, checker_id, domain_tag, payload
+  hash); constructing a token with maker_id == checker_id raises
+  `SeparationOfDutiesError` directly (brief Section 6.2).
+- `signer/service.py`: `SignerService` holds decrypted issuer private keys and
+  exposes only `sign`/`public_key`. Enforces, per request: domain-tag
+  allow-list, a valid non-reused approval token bound to the exact signing
+  request, and a per-key-id rate limit; every request (signed or rejected) is
+  appended to a hash-chained, tamper-evident log (`verify_log_integrity()`).
+  The actual isolated-process/HTTP wrapper is deferred the same way the M6
+  validator network was — this module is the policy core, unit-tested
+  directly; a thin FastAPI shim for `scripts/run_demo.sh` comes with the API
+  in M8 (decision recorded in DECISIONS.md).
+- `credential/issuance_fsm.py`: SQLite-backed `IssuanceStore` implementing the
+  full state machine (DRAFT -> PENDING_APPROVAL -> SIGNED -> ANCHOR_SUBMITTED
+  -> ANCHORED -> ACTIVE, plus FAILED/REJECTED) with an explicit transition
+  table (illegal transitions rejected), idempotency keys (retrying the same
+  draft request is a no-op, verified at the DB-row level), and a `reconcile()`
+  step driven by an injected ledger-lookup callback. Fault-injection tests
+  simulate a crash after each of SIGNED / ANCHOR_SUBMITTED / ANCHORED and
+  confirm reconcile() converges correctly every time — in particular, a
+  certificate is **never** marked ACTIVE without being ANCHORED with enough
+  confirmations, even if reconcile runs with a stale or zero confirmation count.
+- Gates: 224 unit tests, 98% coverage across `storage/`, `signer/`, `auth/`,
+  `credential/`, ruff/mypy clean.
+
+## Deferred so far (updated)
+Nothing newly cut. The signer's HTTP wrapper and real separate-process
+deployment, and the "grep API for key material" structural test, land with
+the API in M8 (the `api/` package doesn't exist yet to grep).
+Next: M8 (Argon2id auth, tokens, TOTP MFA, RBAC, FastAPI routes, CLI).

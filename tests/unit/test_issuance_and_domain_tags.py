@@ -67,5 +67,7 @@ def test_all_domain_tags_are_distinct() -> None:
         domain_tags.STATUS_LIST,
         domain_tags.PROOF_OF_POSSESSION,
         domain_tags.WITNESS_HEAD,
+        domain_tags.APPROVAL_TOKEN,
+        domain_tags.SIGNER_LOG_ENTRY,
     ]
     assert len(tags) == len(set(tags))
