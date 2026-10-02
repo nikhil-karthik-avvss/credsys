@@ -29,6 +29,55 @@
   `os.urandom`, with a test-only deterministic-source hook.
 - Quality gates: `ruff`, `mypy --strict`, full pytest (47 tests, +3 slow) all green.
 
+## M2 — AES, DES/3DES, modes, AEAD
+- `crypto/scratch/aes.py`: AES-128/192/256. S-box *generated* from GF(2^8)
+  multiplicative inverse + FIPS 197 affine transform (regeneration test
+  asserts it's deterministic and spot-checks published S-box values).
+  Byte-exact against `cryptography`'s ECB mode across all 3 key sizes;
+  FIPS 197 Appendix B/C single-block vectors pass.
+- `crypto/scratch/des.py`: full DES (IP/E/S-boxes/P/PC-1/PC-2, 16 rounds) +
+  3DES-EDE. Verified against the classic NIST-cited vector and differential
+  vs `cryptography`'s TripleDES(k,k,k). Weak-key detection. Explicitly
+  lab-only, never used for real confidentiality.
+- `crypto/scratch/modes.py`: CBC + PKCS#7 (NIST SP 800-38A F.2.1 vector
+  verified) and CTR (differential vs `cryptography`).
+- `crypto/scratch/aead.py`: system AEAD = AES-256-CTR + HMAC-SHA256,
+  encrypt-then-MAC, HKDF-separated enc/mac keys, constant-time tag compare.
+  Fuzz tests confirm tampered ciphertext/tag/key/AD always raise
+  `AEADAuthenticationError`, never an unexpected exception type.
+- Gates: 75 tests, ruff/mypy clean.
+
+## M3 — RSA, DH, TOTP, CryptoProvider
+- `crypto/scratch/numtheory.py`: Miller-Rabin (40 rounds + small-prime trial
+  division), egcd/modinv, prime generation via os.urandom.
+- `crypto/scratch/rsa.py`: keygen (e=65537, CRT params), RFC 8017 I2OSP/OS2IP,
+  CRT-based private op (Garner's algorithm). `textbook_rsa_demo` kept
+  separate and tested to show multiplicative malleability.
+- `crypto/scratch/mgf.py`, `pss.py`, `oaep.py`: MGF1-SHA256, RSA-PSS
+  (RFC 8017 §8.1/9.1) and RSA-OAEP (§7.1). PSS cross-verified against
+  `cryptography` in **both directions** (scratch signs/library verifies and
+  vice versa). OAEP fuzz-tested; decryption failures are a single generic
+  `OAEPDecryptionError` (no padding-oracle-shaped error variation).
+- `crypto/scratch/dh.py`: RFC 3526 Group 14, peer public-value validation
+  (`2<=y<=p-2` and `y^q mod p==1`), HKDF session-key derivation.
+  `dh_authenticated.py` signs the (A,B) transcript with RSA-PSS under its own
+  domain tag — test proves a MITM's substituted public value breaks the
+  signature over the transcript (fix for the MITM attack demo planned in M10).
+- `crypto/scratch/totp.py`: RFC 6238 over scratch HMAC-SHA1; all 5 RFC 6238
+  Appendix B vectors pass exactly, plus clock-drift window tests.
+- `crypto/provider.py` + `scratch_provider.py` + `library_provider.py`:
+  `CryptoProvider` Protocol, env-var/explicit selection (`CREDSYS_CRYPTO`,
+  default `library`). Differential tests confirm scratch and library agree on
+  SHA-1/MD5/SHA-256, HMAC, HKDF, AES-CTR keystream, DES, and DH shared secrets
+  (including a provider-interop test: a scratch keypair completes DH with a
+  library keypair). A full round-trip test (AEAD seal/open, RSA-PSS
+  sign/verify, OAEP, DH) runs under both providers.
+- Gates: 124 unit tests total so far, 96% coverage on `crypto/`, ruff/mypy clean.
+
 ## Deferred so far
-Nothing cut yet — on track with the milestone order. Next: M2 (AES, DES/3DES,
-modes, AEAD).
+Nothing cut yet — on track with the milestone order. The brief's Alice/Bob
+"separate processes" DH demo and the live MITM attack script are deferred to
+M10 (attacks/) where the rest of the attack demos live; the core authenticated-
+transcript primitive and its unit test already exist (`dh_authenticated.py`).
+Next: M4 (credential model, salted Merkle commitments, selective disclosure,
+PDF/QR, holder PoP).
