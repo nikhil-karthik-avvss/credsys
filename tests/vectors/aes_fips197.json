@@ -1,0 +1,20 @@
+{
+  "comment": "FIPS 197 Appendix B (AES-128) and Appendix C (AES-192/256) single-block vectors",
+  "cases": [
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f",
+      "plaintext_hex": "00112233445566778899aabbccddeeff",
+      "ciphertext_hex": "69c4e0d86a7b0430d8cdb78070b4c55a"
+    },
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+      "plaintext_hex": "00112233445566778899aabbccddeeff",
+      "ciphertext_hex": "dda97ca4864cdfe06eaf70a0ec0d7191"
+    },
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "plaintext_hex": "00112233445566778899aabbccddeeff",
+      "ciphertext_hex": "8ea2b7ca516745bfeafc49904b496089"
+    }
+  ]
+}

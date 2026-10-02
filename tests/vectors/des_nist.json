@@ -1,0 +1,10 @@
+{
+  "comment": "Classic single DES test vector widely cited from NIST/FIPS documentation",
+  "cases": [
+    {
+      "key_hex": "133457799BBCDFF1",
+      "plaintext_hex": "0123456789ABCDEF",
+      "ciphertext_hex": "85E813540F0AB405"
+    }
+  ]
+}
