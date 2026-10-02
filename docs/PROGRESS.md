@@ -81,3 +81,38 @@ M10 (attacks/) where the rest of the attack demos live; the core authenticated-
 transcript primitive and its unit test already exist (`dh_authenticated.py`).
 Next: M4 (credential model, salted Merkle commitments, selective disclosure,
 PDF/QR, holder PoP).
+
+## M4 — Credential model, salted commitments, selective disclosure, PDF/QR, PoP
+- `credential/domain_tags.py`: one distinct domain tag per signed message type
+  (cert header, ledger tx, checkpoint, DH transcript, status list, PoP,
+  witness head) + `domain_hash()` helper; test proves a signature under one
+  tag never verifies under another, even over identical payload bytes.
+- `credential/commitments.py`: `Claim`/`SaltedClaim`/`Disclosure`, built on
+  `crypto.scratch.merkle` (Merkle trees always use the scratch, domain-separated
+  implementation regardless of `CREDSYS_CRYPTO` — see DECISIONS.md). Selective
+  disclosure verified for every claim in a credential; tampered value/salt and
+  wrong-root cases all rejected. `ClaimShredStore` gives a minimal
+  crypto-shredding interface (full SQLite-backed version lands in M7).
+- `credential/model.py`: pydantic `CredentialHeader` (brief Section 4.2 fields)
+  with a `to_canonical_dict()` that only emits str/int/bool/None, matching
+  `canonical.py`'s float ban.
+- `credential/issuance.py`: domain-tagged header hashing + RSA-PSS sign/verify,
+  tested under **both** crypto providers.
+- `credential/presentation.py`: holder PoP — `NonceStore` (single-use, TTL,
+  verifier-bound) + sign/verify challenge-response under its own domain tag.
+  Tests cover replay, wrong key (stolen-credential-without-wallet scenario),
+  and verifier-substitution forgery, all rejected.
+- `credential/render.py`: PDF rendering (reportlab, uncompressed content
+  stream) from the same `Claim` list that's committed to the Merkle tree, plus
+  a from-scratch minimal PDF text extractor (no PDF-parsing library is in the
+  allowed dependency list) used by a test that round-trips every claim out of
+  the rendered PDF and confirms an exact match. QR payload/PNG generation
+  (base64url JSON, no raw claim values beyond what's in the signed header).
+- Gates: 150 unit tests, 100% coverage on `credential/`, ruff/mypy clean.
+
+## Deferred so far (updated)
+Nothing cut yet. Still deferred to M10: the Alice/Bob separate-process DH
+demo and the live MITM attack script (core primitive + unit test exist).
+Deferred to M7: the full issuance state machine, maker-checker, isolated
+signer service, and the SQLite-backed version of `ClaimShredStore`.
+Next: M5 (block/tx/PoW/validation rules, single-node ledger, inclusion proofs).

@@ -56,4 +56,20 @@ threat model.
 - **Decision:** No Docker/compose until everything else (M0-M10) is complete; `docker-compose.yml` is optional and last.
   **Reason:** brief Section 1 hard constraint.
 
+- **Decision:** Merkle tree construction/verification always uses
+  `crypto/scratch/merkle.py` directly (domain-separated SHA-256), regardless of
+  `CREDSYS_CRYPTO`. It is not dispatched through `CryptoProvider`.
+  **Reason:** the repo layout in the brief lists `merkle.py` only under
+  `crypto/scratch/`, with no library-backed counterpart defined anywhere in
+  the spec (Section 3.1's `CryptoProvider` interface list has no merkle
+  method). Treating Merkle as a fixed scratch primitive (like `canonical.py`)
+  rather than a provider-dispatched one is the most defensible reading.
+
+- **Decision:** Credential header signing (`credential/issuance.py`) and
+  holder PoP (`credential/presentation.py`) take a `CryptoProvider` and an
+  `RSAKeyData`, so both run under either crypto provider and are exercised by
+  the parametrized `[ScratchProvider(), LibraryProvider()]` tests.
+  **Reason:** brief Section 3.1 requires the system to work under either
+  provider, including signing paths used by issuance/verification.
+
 This log will be appended to as further non-obvious choices are made during implementation.
