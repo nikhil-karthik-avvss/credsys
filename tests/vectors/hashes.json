@@ -1,0 +1,44 @@
+{
+  "sha1": [
+    {
+      "input_ascii": "",
+      "digest_hex": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    {
+      "input_ascii": "abc",
+      "digest_hex": "a9993e364706816aba3e25717850c26c9cd0d89d"
+    },
+    {
+      "input_ascii": "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+      "digest_hex": "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+    }
+  ],
+  "md5": [
+    {
+      "input_ascii": "",
+      "digest_hex": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "input_ascii": "abc",
+      "digest_hex": "900150983cd24fb0d6963f7d28e17f72"
+    },
+    {
+      "input_ascii": "message digest",
+      "digest_hex": "f96b697d7cb7938d525a2f31aaf161d0"
+    }
+  ],
+  "sha256": [
+    {
+      "input_ascii": "",
+      "digest_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "input_ascii": "abc",
+      "digest_hex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "input_ascii": "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+      "digest_hex": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    }
+  ]
+}
