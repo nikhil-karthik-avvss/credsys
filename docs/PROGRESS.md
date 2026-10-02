@@ -116,3 +116,37 @@ demo and the live MITM attack script (core primitive + unit test exist).
 Deferred to M7: the full issuance state machine, maker-checker, isolated
 signer service, and the SQLite-backed version of `ClaimShredStore`.
 Next: M5 (block/tx/PoW/validation rules, single-node ledger, inclusion proofs).
+
+## M5 — Single-node ledger: blocks, transactions, PoW, inclusion proofs
+- `ledger/tx.py`: 8 transaction types (brief Section 5.1), domain-tagged
+  (`LEDGER_TX`) RSA-PSS signing/verification.
+- `ledger/block.py`: block structure; block hash and the tx Merkle root both
+  use the fixed scratch SHA-256/Merkle code regardless of `CREDSYS_CRYPTO`
+  (same rationale as credential commitments — decision recorded in
+  DECISIONS.md). Deterministic genesis block.
+- `ledger/pow.py`: SHA-256 leading-zero-*bit* PoW, `mine()`/`verify_pow()`.
+  Default/test difficulty tuned for sub-second-to-few-second demo mining
+  (documented as a teaching difficulty, not a security margin).
+- `ledger/chain.py`: the full validator state machine — `State` tracks
+  issuers, keys (with revocation/suspected-compromise heights), anchored
+  certs, status lists, and seen tx_ids/nonces, derived **purely** by replaying
+  transactions (brief's "ledger is authoritative" requirement starts here).
+  `validate_block()` enforces, in order: prev_hash match, correct height,
+  PoW target, Merkle root match, monotonic timestamp, future-skew bound,
+  per-tx signature validity, signer authorization (admin-key-only for
+  issuer/key management, registered-non-revoked-issuer-key-only for
+  cert/status txs), no duplicate tx_id in-block, no replayed nonce, no
+  double-anchoring a cert_id, no reinstating a REVOKED cert, and key-validity-
+  at-anchoring-height (so a key revoked at height H invalidates any
+  CERT_ANCHORED attempted at or after H — the backdating defense from brief
+  Section 5.6, fully exercised in M10's attack demo).
+- `ledger/inclusion.py`: tx Merkle inclusion proofs independent of chain trust
+  — `verify_tx_inclusion` only needs a block header + proof + the scratch
+  Merkle code (brief Section 5.4; checkpoint-backed trust lands in M6).
+- Gates: 171 unit tests (one test per validation rule, as the brief requires),
+  92% coverage on `ledger/`, ruff/mypy clean.
+
+## Deferred so far (updated)
+Nothing newly cut. k-of-n admin approval (trust_registry), multi-validator
+gossip/reorg/checkpoints, and the external witness are M6, as planned.
+Next: M6 (3 validators, gossip, reorg, checkpoints, witness, trust registry).
