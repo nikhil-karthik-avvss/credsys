@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Verifier -- credsys{% endblock %}
+{% block content %}
+<h1>Verifier</h1>
+<p>Look up a certificate's ledger-derived status. This page needs no login
+(brief Section 8: public verify endpoints require no auth).</p>
+
+<div class="card">
+  <form method="get" action="/ui/verifier/lookup">
+    <label>Certificate ID: <input type="text" name="cert_id" value="{{ cert_id or '' }}" required></label>
+    <button type="submit">Check status</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="card">
+  <h2>Result for <code>{{ cert_id }}</code></h2>
+  <p class="{{ 'ok' if result == 'ACTIVE' else 'bad' }}">{{ result }}</p>
+</div>
+{% endif %}
+
+<p><small>For a full cryptographic verification (signature, ledger anchoring,
+key-validity-at-height, status list, selective disclosure, holder
+proof-of-possession) use <code>credsys</code>'s verification pipeline
+(<code>credential/verify.py</code>) directly or via the CLI/API --
+this page demonstrates the status-lookup slice only; see
+docs/LIMITATIONS.md for the full scope note.</small></p>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Issuer -- credsys{% endblock %}
+{% block content %}
+<h1>Issuer</h1>
+<p>Issuers draft and sign credentials via a maker-checker flow: a
+<code>issuer_maker</code> drafts, a distinct <code>issuer_checker</code>
+approves, and signing happens in the isolated signer service -- never in
+this process.</p>
+<div class="card">
+  <h2>How to issue a credential</h2>
+  <ol>
+    <li>Log in as <code>issuer_maker</code> via <code>POST /api/v1/auth/login</code>.</li>
+    <li>Draft: <code>POST /api/v1/certificates</code> with <code>cert_id</code>, <code>issuer_id</code>, <code>claims</code>.</li>
+    <li>Log in as a <em>different</em> user with role <code>issuer_checker</code>.</li>
+    <li>Approve: <code>POST /api/v1/certificates/{cert_id}/approve</code>.</li>
+  </ol>
+  <p>Or run the end-to-end demo: <code>credsys demo full-flow</code> (CLI).</p>
+</div>
+{% endblock %}

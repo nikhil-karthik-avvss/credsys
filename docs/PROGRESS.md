@@ -284,3 +284,42 @@ already exists in credential/ledger/signer). The signer service's HTTP
 wrapper and running 3 real validator processes are still deferred to
 `scripts/run_demo.sh` (M10).
 Next: M9 (verification pipeline, minimal UI, offline mode).
+
+## M9 — Verification pipeline, minimal UI, offline mode
+- `credential/verify.py`: the full ordered pipeline from brief Section 8 --
+  size bounds, PDF hash recheck, ledger-derived trust registry resolution,
+  domain-tagged RSA-PSS signature check, anchoring + finality, key-validity-
+  at-height / suspected-compromise revalidation, validity window, status
+  list (signature + bit), selective disclosures, holder PoP, and an
+  advisory witness cross-check. Ordering matters: trust is resolved
+  (step 3) *before* the signature check can matter, so a perfectly valid
+  signature from an unregistered/untrusted issuer still returns
+  `ISSUER_UNTRUSTED`, never `VERIFIED` (tested directly, modeling the brief's
+  forgery attack demo). All 13 result codes have a dedicated unit test,
+  including a DB-status-tampering test showing this pipeline has no DB field
+  to flip in the first place (it only ever reads the ledger-derived
+  `ChainState`). Offline mode: the same function, given
+  `anchored_height_is_final=None` or a callback plus `offline=True`, adds a
+  `stale_warning` instead of failing hard on unconfirmed finality.
+- `tests/integration/test_full_flow.py`: issue -> anchor -> verify (with
+  selective disclosure + PoP) -> revoke -> re-verify, run end-to-end under
+  **both** crypto providers, wiring together credential/model,
+  commitments, issuance, ledger/chain (with real k-of-n admin approval and
+  PoW mining), status_list, presentation and verify.
+- `ui/`: 4 Jinja2+HTMX pages (verifier/issuer/holder/admin) mounted under
+  `/ui/*`, all explicitly `allow_public` (consistent with the API's
+  deny-by-default RBAC and its route-enumeration test, which now also covers
+  the UI routes). The verifier page is interactive (live certificate-state
+  lookup); issuer/holder/admin are walkthroughs of the real API/CLI flows
+  rather than full session-authenticated forms -- the brief's own cut-order
+  puts UI polish first to cut, and the mechanisms they describe are fully
+  implemented and tested elsewhere (maker-checker, selective disclosure,
+  PoP, k-of-n trust registry).
+- Gates: 276 unit+integration tests, 94% coverage on `credential/`
+  (verify.py itself at 83%, combined package well over the 85% bar),
+  ruff/mypy clean, full integration test green under both providers.
+
+## Deferred so far (updated)
+UI stays intentionally minimal per the brief's cut-order (documented above).
+Everything else is on track. Next: M10 (attack demos, IDS, benchmarks, docs
+complete, run_demo.sh) -- the last milestone.

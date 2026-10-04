@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Holder -- credsys{% endblock %}
+{% block content %}
+<h1>Holder</h1>
+<p>Holders keep their claims and salts in an encrypted wallet (never on the
+ledger) and can selectively disclose individual claims, or respond to a
+verifier's proof-of-possession challenge, without revealing the rest of
+their credential.</p>
+<div class="card">
+  <h2>Selective disclosure (example)</h2>
+  <pre>
+from credsys.credential.commitments import build_disclosure
+disclosure = build_disclosure(my_salted_claims, "degree")
+# send `disclosure` to the verifier -- it reveals only "degree", nothing else
+  </pre>
+</div>
+<div class="card">
+  <h2>Proof of possession</h2>
+  <p>When a verifier issues a nonce challenge, the holder signs it with their
+  own key (<code>credential/presentation.py::respond_to_challenge</code>) --
+  a copied PDF/QR without the holder's wallet cannot answer this.</p>
+</div>
+{% endblock %}

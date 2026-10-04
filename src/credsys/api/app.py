@@ -40,6 +40,7 @@ from credsys.auth.tokens import (
 )
 from credsys.credential.issuance_fsm import IssuanceState, IssuanceStore
 from credsys.crypto.provider import CryptoProvider, get_provider
+from credsys.ui.routes import router as ui_router
 
 
 @dataclass
@@ -69,6 +70,7 @@ def create_app(
     app.state.provider = provider
     app.state.token_hmac_key = token_hmac_key
     app.state.app_state = AppState(provider=provider, token_hmac_key=token_hmac_key)
+    app.include_router(ui_router)
 
     def state() -> AppState:
         return app.state.app_state  # type: ignore[no-any-return]

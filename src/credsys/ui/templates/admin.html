@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Admin -- credsys{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p>Issuer approval and key revocation require k-of-n (default 2-of-3) admin
+approvals -- no single admin account can register an issuer or revoke a key
+alone (<code>ledger/trust_registry.py</code>). Admins cannot issue
+certificates themselves (separation of duties).</p>
+<div class="card">
+  <h2>Ledger head</h2>
+  <p>Current head: <code id="ledger-head" hx-get="/api/v1/ledger/head" hx-trigger="load" hx-swap="innerHTML">loading...</code></p>
+</div>
+<div class="card">
+  <h2>Trust registry actions</h2>
+  <p>See <code>ledger/trust_registry.py::build_approvals</code> for how
+  multiple admins jointly authorize an ISSUER_REGISTERED/KEY_ADDED/KEY_REVOKED
+  transaction.</p>
+</div>
+{% endblock %}
