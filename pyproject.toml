@@ -24,6 +24,8 @@ dev = [
     "mypy>=1.11",
     "cryptography>=43.0",
 ]
+# matplotlib is permitted only for bench/ (brief Section 11), never in src/.
+bench = ["matplotlib>=3.9"]
 
 [project.scripts]
 credsys = "credsys.cli:app"

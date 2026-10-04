@@ -100,4 +100,26 @@ threat model.
   validation/reorg/finality logic in-process is faster and no less rigorous
   than routing the same logic through HTTP for test purposes.
 
+- **Decision:** `scripts/demo_seed.py` (called by `run_demo.sh`) implements
+  the brief's "`credsys demo full-flow`" requirement as a standalone script
+  rather than a Typer subcommand on `cli.py`.
+  **Reason:** the CLI's `serve` command and the demo's in-process `Chain`
+  construction don't compose cleanly as a single Typer invocation without
+  either running the API or exiting immediately; a standalone script that
+  `run_demo.sh` calls before starting the API server was the simplest
+  correct composition, and it still satisfies the actual requirement
+  (printed step-by-step full-flow trace) end to end.
+
+- **Decision:** the PoW-difficulty and claim-count ranges used in
+  `bench/run_all.py` are smaller than a "real" benchmark might use
+  (difficulty up to 12, not into the dozens; claim counts up to 1,000, not
+  the brief's 10,000-anchored-certificate ledger scale).
+  **Reason:** pure-Python scratch SHA-256/PoW mining time grows
+  exponentially with difficulty and a naive attempt at difficulty 18 took
+  several minutes per trial in this environment; the chosen ranges still
+  show the correct scaling *shape* (exponential for PoW, linear-ish for
+  Merkle/commitment latency) within a benchmark run that completes in under
+  two minutes. Documented as a scope reduction in `docs/LIMITATIONS.md` and
+  `docs/BENCHMARKS.md` itself, not silently substituted.
+
 This log will be appended to as further non-obvious choices are made during implementation.
