@@ -237,3 +237,50 @@ Nothing newly cut. The signer's HTTP wrapper and real separate-process
 deployment, and the "grep API for key material" structural test, land with
 the API in M8 (the `api/` package doesn't exist yet to grep).
 Next: M8 (Argon2id auth, tokens, TOTP MFA, RBAC, FastAPI routes, CLI).
+
+## M8 — Auth, RBAC, API, CLI
+- `auth/passwords.py`: Argon2id (time_cost=3, memory_cost=64MiB,
+  parallelism=4, per-OWASP baseline), with a `needs_rehash` escape hatch for
+  future parameter bumps.
+- `auth/tokens.py`: minimal JWT-like access tokens (HMAC-SHA256 via
+  `CryptoProvider`, so `CREDSYS_CRYPTO=scratch` is honored end to end),
+  15-minute default TTL; refresh tokens with rotation + **reuse detection**
+  (presenting an already-rotated token revokes its entire family, including
+  tokens legitimately issued after it — tested directly).
+- `auth/mfa.py`: TOTP enrollment/verification on top of the scratch RFC 6238
+  implementation; `admin` and `issuer_checker` roles are marked
+  MFA-mandatory, enforced at the API's login endpoint (password-only login
+  for those roles returns `mfa_required` with no tokens issued).
+- `auth/rbac.py`: `Role` enum (issuer_maker/issuer_checker/holder/verifier/
+  admin/auditor) + `check_role`, deny-by-default.
+- `api/app.py` + `api/deps.py`: a representative slice of the full endpoint
+  list (register/login/MFA/refresh, a maker-checker certificate draft/
+  approve/revoke flow, public ledger-head/certificate-lookup, an
+  auditor/admin-only audit endpoint) — not the exhaustive list from brief
+  Section 7 (scope cut, documented per the brief's own cut-order: UI/API
+  breadth before crypto rigor). Every route explicitly declares either
+  `allow_public` or a `require_role(...)` dependency; a test enumerates
+  `app.routes` and fails if any route lacks one. Holds **no private key
+  material anywhere** — a structural AST-based test
+  (`test_no_keys_in_api.py`) fails if the `api/` package ever imports the
+  scratch RSA private-key generator/type or references private-key-only
+  field names.
+- Tested end-to-end over FastAPI's `TestClient`: register/login/MFA/refresh
+  roundtrips, uniform 401 on bad password vs. unknown user (no enumeration),
+  maker cannot approve their own draft (403), checker can, holder cannot
+  create a draft, unauthenticated/expired-token requests to protected routes
+  rejected, public routes reachable without a token.
+- `cli.py`: Typer CLI — classical cipher demos, hash digest, RSA keygen
+  timing, a PoW mining demo with timing output, and `serve` to run the API.
+  `demo full-flow` (issue→anchor→verify→disclose→revoke→re-verify) is wired
+  once M9's verification pipeline exists.
+- Gates: 254 unit tests, ruff/mypy clean.
+
+## Deferred so far (updated)
+The API's endpoint surface is a representative subset, not the brief's full
+list (issuer registration/schemas/holder-wallet-export/ledger-proof endpoints
+etc. are not yet wired at the HTTP layer, though their underlying logic
+already exists in credential/ledger/signer). The signer service's HTTP
+wrapper and running 3 real validator processes are still deferred to
+`scripts/run_demo.sh` (M10).
+Next: M9 (verification pipeline, minimal UI, offline mode).

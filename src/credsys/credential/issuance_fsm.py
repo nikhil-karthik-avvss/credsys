@@ -64,7 +64,11 @@ LedgerLookup = Callable[[str], tuple[str, int] | None]  # cert_id -> (tx_id, hei
 
 class IssuanceStore:
     def __init__(self, db_path: str = ":memory:") -> None:
-        self._conn = sqlite3.connect(db_path)
+        # check_same_thread=False: FastAPI's TestClient (and uvicorn's
+        # threadpool for sync endpoints) may call us from a worker thread
+        # different from the one that opened this connection; our own access
+        # pattern is already effectively single-threaded-at-a-time per request.
+        self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.execute(
             """
             CREATE TABLE IF NOT EXISTS issuance (

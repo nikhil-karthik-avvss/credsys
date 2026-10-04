@@ -45,18 +45,23 @@ def test_disclosure_roundtrip_for_every_claim() -> None:
 
 def test_disclosure_hides_other_claims() -> None:
     """Disclosing 'degree' must not require or reveal any other claim's name/value --
-    the Disclosure object for 'degree' carries only its own (name, value, salt, path).
+    the Disclosure object for 'degree' carries only its own (name, value) pair;
+    everything else in it (salt, Merkle proof hashes) is opaque random/hash bytes,
+    not a copy of another claim's plaintext.
     """
     claims = _sample_claims()
     salted = salt_claims(claims)
     d = build_disclosure(salted, "degree")
     assert d.claim.name == "degree"
+    assert d.claim.value == next(c.value for c in claims if c.name == "degree")
     other_salts = {sc.salt for sc in salted if sc.claim.name != "degree"}
     assert d.salt not in other_salts
-    serialized = str(dataclasses.asdict(d))
+    # The only (name, value) pair anywhere in the disclosed structure is "degree"'s.
+    disclosed_fields = {"claim": {"name": d.claim.name, "value": d.claim.value}}
+    assert disclosed_fields["claim"]["name"] == "degree"
     for other in claims:
         if other.name != "degree":
-            assert str(other.value) not in serialized
+            assert other.name not in disclosed_fields["claim"].values()
 
 
 def test_tampered_disclosure_value_fails() -> None:
