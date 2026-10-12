@@ -1,23 +1,63 @@
 {% extends "base.html" %}
-{% block title %}Holder -- credsys{% endblock %}
+{% from "_macros.html" import badge %}
+{% block title %}Holder wallet — credsys{% endblock %}
 {% block content %}
-<h1>Holder</h1>
-<p>Holders keep their claims and salts in an encrypted wallet (never on the
-ledger) and can selectively disclose individual claims, or respond to a
-verifier's proof-of-possession challenge, without revealing the rest of
-their credential.</p>
+<h1>Holder wallet</h1>
+<p class="lead">Your credentials, with the salts that let you reveal one claim at a time. When a verifier gives you a
+session code, you answer its fresh nonce with a signature from your own wallet key (proof of possession) — a copied
+PDF or QR code cannot do that.</p>
+
+{% if not holder %}
 <div class="card">
-  <h2>Selective disclosure (example)</h2>
-  <pre>
-from credsys.credential.commitments import build_disclosure
-disclosure = build_disclosure(my_salted_claims, "degree")
-# send `disclosure` to the verifier -- it reveals only "degree", nothing else
-  </pre>
+  <p>Sign in with a holder account.</p>
+  <a class="btn" href="/ui/login?role=holder&next=/ui/holder">Sign in as holder</a>
 </div>
+{% else %}
 <div class="card">
-  <h2>Proof of possession</h2>
-  <p>When a verifier issues a nonce challenge, the holder signs it with their
-  own key (<code>credential/presentation.py::respond_to_challenge</code>) --
-  a copied PDF/QR without the holder's wallet cannot answer this.</p>
+  <strong>{{ holder.user_id }}</strong> · wallet key fingerprint <code>{{ fingerprint[:32] }}…</code>
+  <span class="muted">(this is the <code>holder_pub</code> bound into each of your credentials)</span>
 </div>
+
+{% for c in creds %}
+<div class="card">
+  <div class="row" style="align-items:center">
+    <div><h2 style="margin:0"><code>{{ c.cert_id }}</code></h2>
+      <span class="muted">issued by {{ c.issuer_name }} ({{ c.issuer_id }}) with key <code>{{ c.key_id }}</code> · anchored in
+        <a href="/ui/ledger#block-{{ c.anchored_height }}">block #{{ c.anchored_height }}</a></span></div>
+    <div style="flex:0 0 auto">Ledger status: {{ badge(c.ledger_status) }}</div>
+  </div>
+  <div class="grid" style="margin-top:0.8rem">
+    <div>
+      <form method="post" action="/ui/holder/present">
+        <input type="hidden" name="cert_id" value="{{ c.cert_id }}">
+        <table>
+          <tr><th>Reveal?</th><th>Claim</th><th>Value</th></tr>
+          {% for name, value in c.claims %}
+          <tr><td><input type="checkbox" name="disclose" value="{{ name }}" style="width:auto"
+                {% if pending and name in pending.requested_claims %}checked{% endif %}></td>
+            <td class="muted">{{ name }}</td><td>{{ value }}</td></tr>
+          {% endfor %}
+        </table>
+        <p class="muted">Valid {{ c.valid_from[:10] }} → {{ (c.valid_until or 'no expiry')[:10] }}</p>
+        <div class="row">
+          <div><label>Verifier session code</label>
+            <input name="session_id" value="{{ session_code }}" placeholder="e.g. 3FA9C21B" required></div>
+          <div style="flex:0 0 auto"><button>Present selected claims</button></div>
+        </div>
+        {% if pending %}<p class="muted">Session {{ pending.session_id }} from <strong>{{ pending.verifier_id }}</strong>
+          requests: {{ pending.requested_claims | join(', ') or 'nothing specific' }}</p>{% endif %}
+      </form>
+    </div>
+    <div>
+      <img src="/ui/holder/{{ c.cert_id }}/qr.png" alt="QR code" style="width:180px;height:180px;background:#fff;border-radius:8px">
+      <p><a class="btn" href="/ui/holder/{{ c.cert_id }}/pdf">Download PDF</a></p>
+      <details><summary class="muted">QR payload (header + issuer signature, no claim values)</summary>
+        <textarea readonly onclick="this.select()">{{ c.qr_payload }}</textarea></details>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card"><p class="muted">Your wallet is empty. An issuer's maker drafts a credential for you and a checker approves it.</p></div>
+{% endfor %}
+{% endif %}
 {% endblock %}

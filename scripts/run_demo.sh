@@ -3,13 +3,13 @@
 # revoke->re-verify seed flow, then starts the API (with its 4 UI pages) for
 # interactive exploration.
 #
-# HONESTY NOTE (see docs/LIMITATIONS.md): the "3 validators" in this project
-# are simulated in-process (ledger/network.py), exercised by the test suite
-# and by scripts/demo_seed.py's single in-process Chain -- this script does
-# NOT start three separate validator server processes on three ports. It
-# starts one API process (which is where the UI and the maker-checker
-# certificate flow live) and runs the seed script against an in-process
-# chain to print a full demo trace to the terminal.
+# The server is started in demo mode: it bootstraps 3 admins, onboards issuer
+# ORG-0001 through a real 2-of-3 council vote, creates issuer staff and two
+# holders, and issues one credential -- then serves the full UI at /ui/.
+#
+# HONESTY NOTE (see docs/LIMITATIONS.md): the 3 validators, the signer service
+# and the witness are separate components with their own keys, but they run
+# inside the one API process -- not as separate servers on separate ports.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,8 +31,7 @@ echo "--- Seeding and running the full demo flow (scratch crypto) ---"
 python3 scripts/demo_seed.py
 
 echo
-echo "--- Starting the API (library crypto, port 8000) ---"
-echo "Visit http://127.0.0.1:8000/ui/verifier (and /issuer, /holder, /admin)."
-echo "Press Ctrl+C to stop."
+echo "--- Starting the system in demo mode (library crypto, port ${PORT:-8000}) ---"
+echo "Visit http://127.0.0.1:${PORT:-8000}/ui/ -- press Ctrl+C to stop."
 echo
-exec python3 -m credsys.cli serve --port 8000
+exec python3 -m credsys.cli serve --port "${PORT:-8000}" --demo

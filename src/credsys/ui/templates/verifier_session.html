@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, report %}
+{% block title %}Session {{ s.session_id }} — credsys{% endblock %}
+{% block head %}{% if s.status == 'WAITING' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<p><a href="/ui/verifier">← Verifier</a></p>
+<h1>Verification session</h1>
+<div class="grid">
+  <div class="card">
+    <p class="muted">Session code — give this to the holder</p>
+    <div class="big-code">{{ s.session_id }}</div>
+    <p>Verifier: <strong>{{ s.verifier_id }}</strong> · status {{ badge(s.status) }}</p>
+    <p class="muted">Nonce <code>{{ s.nonce }}</code> — single use, bound to this verifier name, expires in 10 minutes.</p>
+    {% if s.requested_claims %}<p>Requested claims: {% for c in s.requested_claims %}<code>{{ c }}</code> {% endfor %}</p>{% endif %}
+    {% if s.status == 'WAITING' %}
+      <p class="muted">Waiting for the holder… this page refreshes automatically.
+        Holder link: <a href="/ui/holder?session={{ s.session_id }}" target="_blank">/ui/holder?session={{ s.session_id }}</a></p>
+    {% endif %}
+  </div>
+  {% if s.report %}
+  <div class="card">
+    <h2>Presented: <code>{{ s.cert_id }}</code></h2>
+    <table>
+      <tr><th>Disclosed claim</th><th>Value</th></tr>
+      {% for k, v in s.disclosed.items() %}<tr><td class="muted">{{ k }}</td><td><strong>{{ v }}</strong></td></tr>
+      {% else %}<tr><td colspan="2" class="muted">No claims disclosed (possession only).</td></tr>{% endfor %}
+    </table>
+    {% set missing = s.requested_claims | reject('in', s.disclosed) | list %}
+    {% if missing %}<p class="flash bad">Requested but not disclosed: {{ missing | join(', ') }}</p>{% endif %}
+    <p class="muted">Undisclosed claims stay hidden — only their Merkle sibling hashes were shared.</p>
+  </div>
+  {% endif %}
+</div>
+{% if s.report %}
+<div class="card" style="margin-top:1rem">
+  {{ report(s.report) }}
+</div>
+{% endif %}
+{% endblock %}

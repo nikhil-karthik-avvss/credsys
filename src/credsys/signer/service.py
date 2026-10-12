@@ -83,6 +83,23 @@ class SignerService:
     _used_token_ids: set[str] = field(default_factory=set, init=False)
     _recent_requests: dict[str, list[float]] = field(default_factory=dict, init=False)
 
+    def generate_key(self, key_id: str, bits: int) -> RSAKeyData:
+        """Create a new issuer signing key *inside* the signer and return only
+        its public half -- the private key never leaves this service (the
+        admin council then anchors the public key via a KEY_ADDED tx).
+        """
+        if key_id in self.private_keys:
+            raise SignerPolicyError(f"key_id already exists: {key_id}")
+        self.private_keys[key_id] = self.provider.rsa_generate(bits)
+        return self.public_key(key_id)
+
+    def has_key(self, key_id: str) -> bool:
+        return key_id in self.private_keys
+
+    def register_checker(self, checker_id: str, public_key: RSAKeyData) -> None:
+        """Enrol a checker's approval-token verification key (public only)."""
+        self.checker_public_keys[checker_id] = RSAKeyData(n=public_key.n, e=public_key.e)
+
     def public_key(self, key_id: str) -> RSAKeyData:
         private = self.private_keys.get(key_id)
         if private is None:

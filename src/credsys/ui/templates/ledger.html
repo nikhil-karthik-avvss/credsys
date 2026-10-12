@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Ledger — credsys{% endblock %}
+{% block content %}
+<h1>Ledger explorer</h1>
+<p class="lead">Three validators each independently validate every block (proof of work, Merkle root, every transaction
+signature and rule). After each block they sign a checkpoint; 2 of 3 signatures make it final, and the head is
+appended to the external witness log. Simulated on one machine — see docs/LIMITATIONS.md.</p>
+
+<div class="grid">
+  <div class="card">
+    <h2>Validators</h2>
+    <table>
+      <tr><th>Validator</th><th>Height</th><th>Finalized</th><th>Head</th></tr>
+      {% for vid, h, head, fin in validators %}
+      <tr><td>{{ vid }}</td><td>{{ h }}</td><td>{{ fin }}</td><td><code>{{ head[:16] }}…</code></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="card">
+    <h2>Trust registry (from ledger state)</h2>
+    {% for i in registry %}
+      <p><strong>{{ i.name }}</strong> <code>{{ i.issuer_id }}</code><br>
+      {% for kid, rev, comp in i.key_list %}
+        <code>{{ kid }}</code>
+        {% if rev %}<span class="badge b-bad">revoked from #{{ rev }}</span>{% else %}<span class="badge b-ok">active</span>{% endif %}
+        {% if comp %}<span class="badge b-warn">compromised since #{{ comp }}</span>{% endif %}<br>
+      {% endfor %}</p>
+    {% else %}<p class="muted">No issuers registered yet.</p>{% endfor %}
+    {% if status_lists %}
+    <h3>Anchored status lists</h3>
+    {% for lid, rec in status_lists %}<code>{{ lid }}</code> v{{ rec.version }} <span class="muted">hash {{ rec.list_hash[:16] }}…</span><br>{% endfor %}
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Witness log (latest)</h2>
+    <table>
+      <tr><th>Height</th><th>Witnessed block hash</th></tr>
+      {% for e in witness %}<tr><td>{{ e.height }}</td><td><code>{{ e.block_hash[:24] }}…</code></td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+
+<h2 style="margin-top:1.2rem">Blocks</h2>
+{% for b in blocks %}
+<div class="card" id="block-{{ b.height }}">
+  <div class="row" style="align-items:center">
+    <div><strong>Block #{{ b.height }}</strong> {% if b.final %}<span class="badge b-ok">final</span>{% endif %}
+      <span class="muted">mined by {{ b.miner_id }} · nonce {{ b.nonce }} · difficulty {{ b.difficulty }} bits</span></div>
+    <div class="muted" style="flex:0 0 auto">{{ b.timestamp | ts if b.timestamp else 'genesis' }}</div>
+  </div>
+  <div class="mono muted" style="margin-top:0.3rem">hash {{ b.hash }}<br>prev {{ b.prev_hash }}<br>merkle {{ b.merkle_root }}</div>
+  {% if b.txs %}
+  <div class="scroll"><table style="margin-top:0.5rem">
+    <tr><th>Type</th><th>Signer</th><th>Payload</th><th></th></tr>
+    {% for tx in b.txs %}
+    <tr><td><span class="badge b-info">{{ tx.type }}</span></td><td><code>{{ tx.signer_id }}</code></td>
+      <td class="mono">{% for k, v in tx.payload.items() %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td><a href="/ui/ledger/tx/{{ tx.tx_id }}">proof</a></td></tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

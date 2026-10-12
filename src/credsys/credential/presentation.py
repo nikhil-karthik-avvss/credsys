@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 
 from credsys.credential import domain_tags
+from credsys.crypto.canonical import canonicalize
 from credsys.crypto.provider import CryptoProvider, RSAKeyData
 
 NONCE_SIZE = 16  # 128 bits
@@ -62,6 +63,16 @@ class PoPResponse:
     cert_id: str
     verifier_id: str
     signature: bytes
+
+
+def holder_key_fingerprint(provider: CryptoProvider, public_key: RSAKeyData) -> str:
+    """The value an issuer puts in a credential's `holder_pub` field: a SHA-256
+    fingerprint of the holder's public key. A verifier recomputes it from the
+    key presented alongside a PoP response, so a valid PoP from *some other*
+    key cannot satisfy holder binding.
+    """
+    body = canonicalize({"e": public_key.e, "n": format(public_key.n, "x")})
+    return provider.sha256(body).hex()
 
 
 def _pop_payload(nonce: bytes, cert_id: str, verifier_id: str) -> bytes:

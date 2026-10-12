@@ -1,19 +1,129 @@
 {% extends "base.html" %}
-{% block title %}Issuer -- credsys{% endblock %}
+{% from "_macros.html" import badge %}
+{% block title %}Issuer — credsys{% endblock %}
 {% block content %}
 <h1>Issuer</h1>
-<p>Issuers draft and sign credentials via a maker-checker flow: a
-<code>issuer_maker</code> drafts, a distinct <code>issuer_checker</code>
-approves, and signing happens in the isolated signer service -- never in
-this process.</p>
+<p class="lead">Maker-checker issuance: a <strong>maker</strong> drafts, a different <strong>checker</strong> approves.
+Approval makes the isolated signer sign the header (it demands the checker's signed approval token), mines a
+<code>CERT_ANCHORED</code> transaction, and delivers the credential to the holder's wallet. Status changes follow the same rule.</p>
+
+{% if not maker and not checker %}
 <div class="card">
-  <h2>How to issue a credential</h2>
-  <ol>
-    <li>Log in as <code>issuer_maker</code> via <code>POST /api/v1/auth/login</code>.</li>
-    <li>Draft: <code>POST /api/v1/certificates</code> with <code>cert_id</code>, <code>issuer_id</code>, <code>claims</code>.</li>
-    <li>Log in as a <em>different</em> user with role <code>issuer_checker</code>.</li>
-    <li>Approve: <code>POST /api/v1/certificates/{cert_id}/approve</code>.</li>
-  </ol>
-  <p>Or run the end-to-end demo: <code>credsys demo full-flow</code> (CLI).</p>
+  <p>Sign in as issuer staff to continue.</p>
+  <a class="btn" href="/ui/login?role=issuer_maker&next=/ui/issuer">Sign in as maker</a>
+  <a class="btn" href="/ui/login?role=issuer_checker&next=/ui/issuer">Sign in as checker</a>
 </div>
+{% else %}
+<div class="card">
+  <div class="row" style="align-items:center">
+    <div><strong>{{ issuer_name }}</strong> <code>{{ issuer_id }}</code></div>
+    <div>Trust registry: {% if registered %}<span class="badge b-ok">registered on ledger</span>{% else %}<span class="badge b-bad">not registered</span>{% endif %}</div>
+    <div>Active signing key: {% if active_key %}<code>{{ active_key }}</code>{% else %}<span class="badge b-bad">none</span>{% endif %}</div>
+    <div>Maker: {% if maker %}<code>{{ maker.user_id }}</code>{% else %}<a href="/ui/login?role=issuer_maker&next=/ui/issuer">sign in</a>{% endif %}
+      · Checker: {% if checker %}<code>{{ checker.user_id }}</code>{% else %}<a href="/ui/login?role=issuer_checker&next=/ui/issuer">sign in</a>{% endif %}</div>
+  </div>
+</div>
+
+<div class="grid">
+{% if maker %}
+  <div class="card">
+    <h2>New credential draft <span class="muted">(maker)</span></h2>
+    <form method="post" action="/ui/issuer/draft">
+      <div class="row">
+        <div><label>Holder</label>
+          <select name="holder_id" required>{% for h in holders %}<option>{{ h }}</option>{% endfor %}</select></div>
+        <div><label>Certificate ID (optional)</label><input name="cert_id" placeholder="auto"></div>
+      </div>
+      <label>Claims — one <code>name: value</code> per line</label>
+      <textarea name="claims" required>name: Bob Raj
+degree: M.Sc. Information Security
+class: First Class
+cgpa: 8.40
+graduation_year: 2025</textarea>
+      <div class="row">
+        <div><label>Type</label><input name="schema_type" value="degree_certificate"></div>
+        <div><label>Valid from</label><input type="date" name="valid_from"></div>
+        <div><label>Valid until (optional)</label><input type="date" name="valid_until"></div>
+      </div>
+      <button>Create draft</button>
+    </form>
+  </div>
+{% endif %}
+
+{% if checker %}
+  <div class="card">
+    <h2>Approval queue <span class="muted">(checker)</span></h2>
+    {% set queue = drafts | selectattr('state', 'equalto', 'PENDING_APPROVAL') | list %}
+    {% for d in queue %}
+      <div style="border-bottom:1px solid var(--line); padding:0.5rem 0">
+        <strong><code>{{ d.cert_id }}</code></strong> for <code>{{ d.holder_id }}</code> · drafted by <code>{{ d.maker_id }}</code>
+        <table>{% for k, v in d.claims.items() %}<tr><td class="muted">{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+        <form class="inline" method="post" action="/ui/issuer/{{ d.cert_id }}/approve"><button>Approve, sign &amp; anchor</button></form>
+        <form class="inline" method="post" action="/ui/issuer/{{ d.cert_id }}/reject">
+          <input type="hidden" name="reason" value="rejected by checker"><button class="secondary">Reject</button></form>
+      </div>
+    {% else %}
+      <p class="muted">Nothing waiting for approval.</p>
+    {% endfor %}
+
+    <h3>Status change requests</h3>
+    {% set pending_reqs = requests | selectattr('status', 'equalto', 'PENDING') | list %}
+    {% for r in pending_reqs %}
+      <div style="padding:0.3rem 0">
+        <code>{{ r.cert_id }}</code> → {{ badge(r.new_status) }} <span class="muted">“{{ r.reason }}” by {{ r.maker_id }}</span><br>
+        <form class="inline" method="post" action="/ui/issuer/status-requests/{{ r.request_id }}/approve"><button class="small">Approve</button></form>
+        <form class="inline" method="post" action="/ui/issuer/status-requests/{{ r.request_id }}/reject"><button class="small secondary">Reject</button></form>
+      </div>
+    {% else %}
+      <p class="muted">No pending status changes.</p>
+    {% endfor %}
+  </div>
+{% endif %}
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <h2>Credentials of {{ issuer_id }}</h2>
+  <div class="scroll"><table>
+    <tr><th>Certificate</th><th>Holder</th><th>Issuance state</th><th>Ledger status</th><th>Block</th><th>Maker / checker</th><th></th></tr>
+    {% for d in drafts %}
+    <tr>
+      <td><code>{{ d.cert_id }}</code><br><span class="muted">{{ d.schema_type }}</span>{% if d.note %}<br><span class="muted">{{ d.note }}</span>{% endif %}</td>
+      <td>{{ d.holder_id }}</td>
+      <td>{{ badge(d.state) }}</td>
+      <td>{{ badge(d.ledger_status) }}</td>
+      <td>{% if d.anchored_height %}<a href="/ui/ledger#block-{{ d.anchored_height }}">#{{ d.anchored_height }}</a>{% endif %}</td>
+      <td class="muted">{{ d.maker_id }} / {{ d.checker_id or '—' }}</td>
+      <td>
+        {% if maker and d.state == 'DRAFT' and d.maker_id == maker.user_id %}
+          <form class="inline" method="post" action="/ui/issuer/{{ d.cert_id }}/submit"><button class="small">Submit for approval</button></form>
+        {% endif %}
+        {% if maker and d.ledger_status and d.ledger_status != 'REVOKED' %}
+          <form class="inline" method="post" action="/ui/issuer/{{ d.cert_id }}/status-request">
+            <select name="new_status" style="width:auto">
+              {% if d.ledger_status == 'SUSPENDED' %}<option>ACTIVE</option>{% else %}<option>SUSPENDED</option>{% endif %}
+              <option>REVOKED</option>
+            </select>
+            <input name="reason" placeholder="reason" style="width:9rem">
+            <button class="small secondary">Request</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">No credentials yet.</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if requests %}
+  <h3>Status change history</h3>
+  <table>
+    <tr><th>Certificate</th><th>Change</th><th>Reason</th><th>Maker</th><th>Checker</th><th>Outcome</th></tr>
+    {% for r in requests %}
+    <tr><td><code>{{ r.cert_id }}</code></td><td>{{ badge(r.new_status) }}</td><td>{{ r.reason }}</td>
+      <td>{{ r.maker_id }}</td><td>{{ r.checker_id or '—' }}</td>
+      <td>{{ badge(r.status) }}{% if r.height %} block #{{ r.height }}{% endif %}{% if r.error %} <span class="muted">{{ r.error }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

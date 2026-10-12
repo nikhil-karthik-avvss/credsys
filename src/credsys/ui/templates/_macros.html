@@ -1,0 +1,23 @@
+{% macro badge(value) -%}
+{%- set v = (value or 'none')|string -%}
+{%- if v in ('ACTIVE', 'VERIFIED', 'VERIFIED_NO_HOLDER_BINDING', 'EXECUTED', 'APPROVED', 'pass', 'COMPLETED', 'final', 'ok') -%}
+<span class="badge b-ok">{{ v }}</span>
+{%- elif v in ('DRAFT', 'PENDING_APPROVAL', 'PENDING', 'SUSPENDED', 'WAITING', 'skipped', 'SIGNED', 'ANCHOR_SUBMITTED', 'ANCHORED') -%}
+<span class="badge b-warn">{{ v }}</span>
+{%- elif v == 'none' -%}
+<span class="badge b-info">—</span>
+{%- else -%}
+<span class="badge b-bad">{{ v }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro report(r) -%}
+<div class="result {{ 'ok' if r.ok else 'bad' }}">{{ r.result }}</div>
+<p class="muted">{{ r.explanation }}</p>
+<table class="step-list">
+  <tr><th>Check</th><th>Outcome</th><th>Detail</th></tr>
+  {% for s in r.steps %}
+  <tr><td class="mono">{{ s.name }}</td><td>{{ badge(s.outcome) }}</td><td class="muted">{{ s.detail }}</td></tr>
+  {% endfor %}
+</table>
+{%- endmacro %}

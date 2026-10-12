@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Authenticator (demo) — credsys{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="{{ seconds_left + 1 }}">{% endblock %}
+{% block content %}
+<h1>Demo authenticator</h1>
+<p class="lead">Stands in for each user's phone authenticator app (RFC 6238 TOTP, computed with the from-scratch
+HMAC-SHA1). Only available because the server runs in demo mode. Codes refresh in <strong>{{ seconds_left }}s</strong>.</p>
+<div class="card" style="max-width: 560px;">
+  <table>
+    <tr><th>User</th><th>Role</th><th>Current code</th></tr>
+    {% for uid, role, code in rows %}
+    <tr><td><code>{{ uid }}</code></td><td>{{ role }}</td><td class="big-code" style="font-size:1.3rem">{{ code }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

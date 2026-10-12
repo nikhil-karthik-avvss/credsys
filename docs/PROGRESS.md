@@ -371,7 +371,7 @@ complete, run_demo.sh) -- the last milestone.
 - [x] This file lists what was cut and why.
 
 ### What was cut, and why (summary)
-1. **API endpoint surface**: a representative subset (auth + maker-checker
+1. ~~**API endpoint surface**~~ -- *built in M11, see below.* Originally: a representative subset (auth + maker-checker
    certificate flow + a few RBAC demo routes), not the brief's full Section 7
    list. The underlying logic for the missing routes (issuer registration,
    schemas, holder wallet export, ledger proof endpoints, full status-list
@@ -379,7 +379,7 @@ complete, run_demo.sh) -- the last milestone.
    only the HTTP wiring is missing. Cut because the brief's own cut-order
    puts UI/API breadth before crypto rigor, and the crypto/ledger/credential
    core (the "never cut" list) is fully built and tested.
-2. **UI depth**: 4 pages exist; only the verifier page is interactive.
+2. ~~**UI depth**~~ -- *built in M11, see below.* Originally: 4 pages exist; only the verifier page is interactive.
    issuer/holder/admin are walkthroughs, not session-authenticated forms.
    Same reasoning as above -- explicit brief cut-order.
 3. **Real separate validator/signer processes**: the 3-validator network and
@@ -400,3 +400,29 @@ complete, run_demo.sh) -- the last milestone.
    ledger with a working tamper demo (including the witness-only-detectable
    full-rewrite case), revocation, holder PoP, and the threat model are all
    present and tested.
+
+## M11: full system wired end to end (for the review demo)
+
+- `services/` composes every existing module into one running deployment
+  (`CredSystem`): a 3-validator ledger with a checkpoint round and witness
+  entry after every block, the 2-of-3 admin council, the isolated signer
+  (keys generated inside it), the issuer maker-checker workflow (draft ->
+  submit -> approve = salt/commit, PDF, signer-signed header, mined
+  `CERT_ANCHORED`, FSM reconcile to ACTIVE, delivery to the wallet), holder
+  wallets with their own keys, verifier challenge sessions, status changes
+  via maker request + checker approval, the live IDS feed, an integrity
+  audit, and a tamper lab that attacks a copy of the chain.
+- API: full surface (auth, admin users, council proposals, certificates,
+  status requests, wallet, verify sessions/presentations/documents, ledger
+  blocks/proofs/checkpoints/witness, trust registry, status lists, audit,
+  signer log, IDS alerts, tamper lab), every route still RBAC-declared.
+- UI: login with TOTP, per-role sessions, interactive Admin / Issuer /
+  Holder / Verifier pages, plus a Ledger explorer with inclusion proofs.
+- `credsys serve --demo` seeds a ready-to-demo deployment;
+  `scripts/run_demo.sh` uses it. `docs/DEMO_SCRIPT.md` is the walkthrough.
+- Security fixes found while wiring: privileged roles can no longer
+  self-register; a PoP from a key other than the credential's `holder_pub`
+  is rejected (`POP_FAILED`); a PoP bound to another cert_id is rejected.
+- Tests: `tests/integration/test_live_system.py` drives the whole flow over
+  HTTP (API and UI), including replay, wrong-holder, key compromise,
+  witness-detected rewrite and IDS brute-force cases.

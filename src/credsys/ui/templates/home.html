@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}credsys{% endblock %}
+{% block content %}
+<h1>Tamper-evident digital credentials</h1>
+<p class="lead">Issuers sign salted, Merkle-committed credentials in an isolated signer; every issuance,
+revocation and key change is mined into a 3-validator proof-of-work ledger with signed checkpoints and an
+external witness; holders prove possession with their own key; verifiers check everything without login.</p>
+
+<div class="stats">
+  <div class="stat"><b>{{ height }}</b><span>ledger height</span></div>
+  <div class="stat"><b>{{ finalized }}</b><span>finalized height</span></div>
+  <div class="stat"><b>{{ issuers }}</b><span>trusted issuers</span></div>
+  <div class="stat"><b>{{ certs }}</b><span>anchored credentials</span></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>End-to-end walkthrough</h2>
+    <ol>
+      <li><a href="/ui/admin">Admin</a> — two different admins onboard a new issuer (2-of-3 council vote → mined on the ledger).</li>
+      <li><a href="/ui/issuer">Issuer</a> — the <em>maker</em> drafts and submits a credential; a different <em>checker</em> approves it. The signer signs, the ledger anchors, the holder's wallet receives it.</li>
+      <li><a href="/ui/verifier">Verifier</a> — open a verification session (no login). Note the session code.</li>
+      <li><a href="/ui/holder">Holder</a> — enter the code, choose which claims to reveal, present.</li>
+      <li><a href="/ui/verifier">Verifier</a> — see the 11-step report: <span class="badge b-ok">VERIFIED</span>.</li>
+      <li><a href="/ui/issuer">Issuer</a> — maker requests revocation, checker approves → re-verify shows <span class="badge b-bad">REVOKED</span>.</li>
+      <li><a href="/ui/admin">Admin</a> — run the integrity audit and the tamper lab; watch the IDS alerts.</li>
+    </ol>
+  </div>
+  {% if demo_mode %}
+  <div class="card">
+    <h2>Demo accounts</h2>
+    <p class="muted">Password for all seeded accounts: <code>demo-pass-123</code>. Admins and checkers need a TOTP code —
+      open the <a href="/ui/authenticator" target="_blank">demo authenticator</a>.</p>
+    <div class="scroll"><table>
+      <tr><th>User</th><th>Role</th><th>Issuer</th><th>MFA</th></tr>
+      {% for u in accounts %}
+      <tr><td><code>{{ u.user_id }}</code></td><td>{{ u.role }}</td><td>{{ u.issuer_id or '' }}</td>
+        <td>{{ 'yes' if u.mfa_secret else '' }}</td></tr>
+      {% endfor %}
+    </table></div>
+    <p class="muted">Tip: each role signs in separately, so you can stay signed in as admin, maker, checker and holder at once.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

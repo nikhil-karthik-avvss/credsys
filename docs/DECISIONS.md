@@ -122,4 +122,50 @@ threat model.
   two minutes. Documented as a scope reduction in `docs/LIMITATIONS.md` and
   `docs/BENCHMARKS.md` itself, not silently substituted.
 
+### M11: wiring the full system end to end
+
+- **Decision:** a `services/` layer owns the running deployment
+  (`services/system.py::CredSystem`) and composes the existing modules; the
+  API and UI only route requests into it.
+  **Reason:** keeps every private key inside the component that owns it
+  (signer, validators, admin council, checker keyring, holder wallet), so
+  the "API never holds keys" invariant still holds with a fully wired system,
+  and lets the JSON API and the HTML UI share one implementation.
+
+- **Decision:** a checkpoint round runs after *every* block (not every
+  `DEFAULT_CHECKPOINT_INTERVAL` blocks) in the live system.
+  **Reason:** the verifier refuses anchoring that is not covered by a final
+  checkpoint; with blocks mined on demand, waiting for 5 blocks would leave
+  a just-issued credential unverifiable until four unrelated events happen.
+
+- **Decision:** the issuance FSM's "confirmations" for ANCHORED -> ACTIVE
+  are counted as the number of independent validators holding the anchoring
+  block (>= 2 of 3), via `IssuanceStore.reconcile`.
+  **Reason:** blocks are mined on demand, so depth-based confirmations would
+  require mining empty blocks; validator acceptance is the meaningful
+  quantity in a checkpoint-finality design.
+
+- **Decision:** revocation/suspension/reinstatement also follow
+  maker-checker (maker requests, a different checker approves).
+  **Reason:** the signer requires a checker approval token for every
+  signature, including status-list and ledger-tx signatures; a single person
+  must not be able to revoke credentials alone.
+
+- **Decision:** public self-registration is limited to `holder` and
+  `verifier`; privileged accounts are created by an admin
+  (`POST /api/v1/admin/users`).
+  **Reason:** the M8 endpoint let anyone register as `admin` or
+  `issuer_checker`, which made RBAC meaningless.
+
+- **Decision:** a credential's `holder_pub` is a SHA-256 fingerprint of the
+  holder's wallet public key, and the verifier checks the presented key
+  against it before accepting a PoP (`verify_credential(...,
+  holder_key_matches_header=...)`).
+  **Reason:** without it, anyone holding a copied header could answer the
+  PoP challenge with their own key.
+
+- **Decision:** UI sessions use one cookie per role.
+  **Reason:** the demo needs admin, maker, checker and holder signed in at
+  the same time in one browser.
+
 This log will be appended to as further non-obvious choices are made during implementation.

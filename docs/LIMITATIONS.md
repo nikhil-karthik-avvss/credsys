@@ -7,10 +7,13 @@ collects every such caveat.
 ## Simulated validators
 
 The brief's "3 validator processes on different ports" are implemented as
-in-process Python objects (`ledger/network.py`'s `Validator` class) and
-unit-tested that way; they are not three independently-operated machines,
-and not even three separate OS processes in the test suite (though
-`scripts/run_demo.sh` can run the API/signer as separate processes). This is
+three in-process `Validator` objects (`ledger/network.py`), driven by
+`services/ledger_service.py` in the running system: every block is gossiped
+to all three, each validates it independently and signs its own checkpoint
+with its own key, and 2-of-3 signatures make a block final. They are not
+three independently-operated machines, nor three separate OS processes --
+the API, signer service, validators and witness are separate components with
+separate keys, but they all live in the one `credsys serve` process. This is
 "simulated validators on one machine," exactly as the brief's Section 0
 anticipates and asks to be stated plainly. Any security property that
 depends on validators being operated by genuinely independent parties
@@ -89,9 +92,11 @@ claim *falsification at issuance* preventable.
 
 ## No HSM
 
-Issuer, admin, and validator private keys are protected by envelope
-encryption at rest (`storage/envelope.py`) and process isolation (the signer
-service holds keys, the main API never does). There is no hardware security
+Issuer private keys are generated inside, and never leave, the signer
+service; admin, validator, checker and holder keys each live only in the
+component that owns them, and the main API package never touches private
+key material (enforced by `tests/unit/test_no_keys_in_api.py`). The issuer's
+off-chain claim store is envelope-encrypted (`storage/envelope.py`). There is no hardware security
 module, no secure enclave, and no key-ceremony tooling. A sufficiently
 privileged attacker on the signer service's host can still read keys from
 process memory.
@@ -104,25 +109,33 @@ is wrong (or has been tampered with) can be made to accept an expired
 credential or reject a currently-valid one, or to mis-time nonce expiry.
 No clock-synchronization protocol (e.g. NTS, roughtime) is implemented.
 
-## API endpoint surface is a representative subset (M8 scope note)
+## In-memory state; restart resets the deployment
 
-`api/app.py` implements auth, a maker-checker certificate draft/approve/
-revoke flow, and a couple of RBAC-demonstrating endpoints -- not the brief's
-full Section 7 endpoint list (full issuer/schema/holder-wallet/ledger-proof/
-status-list/audit HTTP surface). The underlying logic for all of those
-already exists in `credential/`, `ledger/`, and `signer/`; what's missing is
-the HTTP route wiring, which was the lowest-priority item per the brief's own
-cut-order (UI/API breadth is listed before crypto rigor in what to cut first).
+The running system (`services/system.py`) keeps every piece of state -- the
+ledger, accounts, wallets, signer keys, verification sessions -- in process
+memory. Restarting `credsys serve` starts a fresh deployment (with `--demo`,
+freshly re-seeded). The building blocks for persistence exist and are tested
+(`credential/issuance_fsm.py` is SQLite-backed and crash-reconcilable,
+`storage/envelope.py` seals documents at rest, `Validator.restart_from_blocks`
+re-validates a persisted chain), but the live deployment does not write them
+to disk. Signer and wallet keys therefore never touch disk at all.
 
-## UI is minimal by design
+## Demo mode exposes TOTP codes
 
-Four Jinja2+HTMX pages exist (`ui/`), but only the verifier page is fully
-interactive; issuer/holder/admin pages are informational walkthroughs of the
-real API/CLI flows rather than full session-authenticated forms. This is a
-deliberate, documented scope cut (brief's own cut-order lists UI polish
-first), not an oversight -- the mechanisms those pages describe (maker-
-checker, selective disclosure, PoP, k-of-n trust registry) are fully
-implemented and tested elsewhere in the codebase.
+`credsys serve --demo` (what `scripts/run_demo.sh` runs) enables
+`/ui/authenticator`, a page that shows every MFA user's current TOTP code so
+a reviewer can sign in as an admin or checker without a phone. This defeats
+MFA by design and exists only in demo mode; without `--demo` the route
+returns 404. Seeded accounts also share one published demo password.
+
+## UI session handling
+
+UI sessions are short-lived signed access tokens (4 h) in per-role,
+HttpOnly, `SameSite=Strict` cookies. CSRF protection relies on
+`SameSite=Strict` alone (no per-form token), and there is no server-side
+session revocation for UI cookies before they expire (the API's refresh
+tokens do support family revocation). Requests are served over plain HTTP
+on localhost; a real deployment needs TLS in front.
 
 ## Benchmarks are indicative, not audited
 

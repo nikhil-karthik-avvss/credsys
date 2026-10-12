@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Sign in — credsys{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 440px; margin: 2rem auto;">
+  {% if stage == "mfa" %}
+  <h1>Authenticator code</h1>
+  <p class="muted">Password accepted for <code>{{ user_id }}</code>. This role requires TOTP multi-factor authentication.
+    {% if demo_mode %}Get the current code from the <a href="/ui/authenticator" target="_blank">demo authenticator</a>.{% endif %}</p>
+  <form method="post" action="/ui/mfa">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>6-digit code</label>
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus>
+    <button>Verify</button>
+  </form>
+  {% else %}
+  <h1>Sign in</h1>
+  {% if role %}<p class="muted">This page needs a <strong>{{ role }}</strong> account.</p>{% endif %}
+  <form method="post" action="/ui/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>User id</label>
+    <input name="user_id" required autofocus autocomplete="username">
+    <label>Password</label>
+    <input name="password" type="password" required autocomplete="current-password">
+    <button>Sign in</button>
+  </form>
+  {% if demo_mode %}<p class="muted">Demo password: <code>demo-pass-123</code> — accounts are listed on the <a href="/ui/">home page</a>.</p>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

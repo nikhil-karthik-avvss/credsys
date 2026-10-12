@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Transaction — credsys{% endblock %}
+{% block content %}
+<p><a href="/ui/ledger#block-{{ block.height }}">← Block #{{ block.height }}</a></p>
+<h1>{{ tx.type }}</h1>
+<div class="grid">
+  <div class="card">
+    <h2>Transaction</h2>
+    <p>tx_id <code>{{ tx.tx_id }}</code><br>signer <code>{{ tx.signer_id }}</code></p>
+    <pre>{{ tx.payload | tojson(indent=2) }}</pre>
+    <p class="muted">RSA-PSS signature</p><code>{{ tx.signature }}</code>
+    {% if tx.prev_event_hash %}<p class="muted">prev_event_hash (chains this certificate's events)</p><code>{{ tx.prev_event_hash }}</code>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Merkle inclusion proof</h2>
+    <p>Proof {% if proof.verified %}<span class="badge b-ok">verifies</span>{% else %}<span class="badge b-bad">fails</span>{% endif %}
+      against block #{{ proof.block_height }}'s Merkle root; block is {% if proof.final %}<span class="badge b-ok">final</span>{% else %}<span class="badge b-warn">not final</span>{% endif %}.</p>
+    <p class="muted">Leaf (tx index {{ proof.tx_index }})</p><code>{{ proof.leaf }}</code>
+    <table style="margin-top:0.6rem">
+      <tr><th>#</th><th>Sibling hash</th><th>Side</th></tr>
+      {% for s in proof.proof %}<tr><td>{{ loop.index }}</td><td><code>{{ s.hash }}</code></td><td>{{ 'right' if s.is_right else 'left' }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">Only transaction in its block — the leaf is the root.</td></tr>{% endfor %}
+    </table>
+    <p class="muted">Merkle root</p><code>{{ proof.merkle_root }}</code>
+    <p class="muted">Fetch as JSON: <a href="/api/v1/ledger/tx/{{ tx.tx_id }}/proof">/api/v1/ledger/tx/…/proof</a></p>
+  </div>
+</div>
+{% endblock %}

@@ -1,19 +1,138 @@
 {% extends "base.html" %}
-{% block title %}Admin -- credsys{% endblock %}
+{% from "_macros.html" import badge %}
+{% block title %}Admin — credsys{% endblock %}
 {% block content %}
-<h1>Admin</h1>
-<p>Issuer approval and key revocation require k-of-n (default 2-of-3) admin
-approvals -- no single admin account can register an issuer or revoke a key
-alone (<code>ledger/trust_registry.py</code>). Admins cannot issue
-certificates themselves (separation of duties).</p>
+<h1>Admin &amp; audit</h1>
+<p class="lead">Issuer onboarding and key management need 2 of 3 admins: one proposes (and signs), a different admin
+approves; only then are the transactions — with both approval signatures embedded — mined. The ledger re-checks the
+approvals itself. Admins cannot issue certificates (separation of duties).</p>
+
+{% if not admin and not auditor %}
 <div class="card">
-  <h2>Ledger head</h2>
-  <p>Current head: <code id="ledger-head" hx-get="/api/v1/ledger/head" hx-trigger="load" hx-swap="innerHTML">loading...</code></p>
+  <p>Sign in as an admin (MFA required) or auditor.</p>
+  <a class="btn" href="/ui/login?role=admin&next=/ui/admin">Sign in as admin</a>
+  <a class="btn" href="/ui/login?role=auditor&next=/ui/admin">Sign in as auditor</a>
 </div>
-<div class="card">
-  <h2>Trust registry actions</h2>
-  <p>See <code>ledger/trust_registry.py::build_approvals</code> for how
-  multiple admins jointly authorize an ISSUER_REGISTERED/KEY_ADDED/KEY_REVOKED
-  transaction.</p>
+{% else %}
+
+{% if tamper %}
+<div class="card" style="border-color: var(--accent)">
+  <h2>Tamper lab result: {{ tamper.title }}</h2>
+  <p class="muted">Run on a private copy of the chain — the live ledger is untouched.</p>
+  <table>
+    <tr><th>Attacker attempt</th><th>Detected?</th><th>How</th></tr>
+    {% for s in tamper.steps %}
+    <tr><td>{{ s.attempt }}</td><td>{% if s.detected %}<span class="badge b-ok">DETECTED</span>{% else %}<span class="badge b-bad">not detected</span>{% endif %}</td>
+      <td class="mono">{{ s.detail }}</td></tr>
+    {% endfor %}
+  </table>
 </div>
+{% endif %}
+
+<div class="grid">
+  {% if admin %}
+  <div class="card">
+    <h2>Council proposals</h2>
+    {% if not is_member %}<p class="flash bad">{{ admin.user_id }} holds no admin key on the ledger, so cannot propose or approve.</p>{% endif %}
+    {% for p in proposals %}
+      <div style="border-bottom:1px solid var(--line); padding:0.45rem 0">
+        {{ badge(p.status) }} <strong>{{ p.summary }}</strong><br>
+        <span class="muted">proposed by {{ p.proposer }} · approvals {{ p.approvals | join(', ') }} ({{ p.approvals|length }}/{{ p.threshold }})
+          {% if p.executed_height %}· mined in <a href="/ui/ledger#block-{{ p.executed_height }}">block #{{ p.executed_height }}</a>{% endif %}
+          {% if p.error %}· {{ p.error }}{% endif %}</span>
+        {% if p.status == 'PENDING' and admin.user_id not in p.approvals %}
+          <form method="post" action="/ui/admin/proposals/{{ p.proposal_id }}/approve"><button class="small">Approve as {{ admin.user_id }}</button></form>
+        {% elif p.status == 'PENDING' %}
+          <div class="muted">Waiting for a different admin — sign in as another admin to approve.</div>
+        {% endif %}
+      </div>
+    {% else %}<p class="muted">No proposals yet.</p>{% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>New proposal</h2>
+    <form method="post" action="/ui/admin/propose">
+      <input type="hidden" name="kind" value="REGISTER_ISSUER">
+      <h3>Onboard an issuer</h3>
+      <div class="row"><div><label>Issuer ID</label><input name="issuer_id" value="ORG-0002" required></div>
+        <div><label>Name</label><input name="name" value="IIT Madras"></div></div>
+      <button>Propose</button>
+    </form>
+    <form method="post" action="/ui/admin/propose">
+      <input type="hidden" name="kind" value="ADD_KEY">
+      <h3>Add / rotate a signing key</h3>
+      <div class="row"><div><select name="issuer_id">{% for i in issuers %}<option>{{ i }}</option>{% endfor %}</select></div>
+        <div style="flex:0 0 auto"><button class="secondary" style="margin:0">Propose</button></div></div>
+    </form>
+    <form method="post" action="/ui/admin/propose">
+      <input type="hidden" name="kind" value="REVOKE_KEY">
+      <h3>Revoke a signing key</h3>
+      <div class="row"><div><label>Key</label><select name="key_id">{% for kid, iid in keys %}<option>{{ kid }}</option>{% endfor %}</select></div>
+        <div><label>Compromised since block (optional)</label><input name="compromised_since_height" inputmode="numeric"></div></div>
+      <button class="danger">Propose revocation</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Create staff account</h2>
+    <form method="post" action="/ui/admin/users">
+      <div class="row"><div><label>User id</label><input name="user_id" required></div>
+        <div><label>Password</label><input name="password" type="password" minlength="8" required></div></div>
+      <div class="row"><div><label>Role</label><select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></div>
+        <div><label>Issuer (staff only)</label><select name="issuer_id"><option value=""></option>{% for i in issuers %}<option>{{ i }}</option>{% endfor %}</select></div></div>
+      <button>Create</button>
+    </form>
+    <h3>Accounts</h3>
+    <table>{% for u in users %}<tr><td><code>{{ u.user_id }}</code></td><td>{{ u.role }}</td><td>{{ u.issuer_id or '' }}</td></tr>{% endfor %}</table>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Integrity audit</h2>
+    <table>
+      {% for c in checks %}
+      <tr><td>{% if c.ok %}<span class="badge b-ok">OK</span>{% else %}<span class="badge b-bad">FAIL</span>{% endif %}</td>
+        <td>{{ c.name }}<br><span class="muted">{{ c.detail }}</span></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  {% if admin %}
+  <div class="card">
+    <h2>Tamper lab</h2>
+    <p class="muted">Attack a <em>copy</em> of the chain and see which defence catches it.</p>
+    <form method="post" action="/ui/admin/tamper">
+      <input type="hidden" name="mode" value="edit">
+      <label>Edit a transaction inside block</label>
+      <div class="row"><div><select name="target">{% for h in tx_blocks %}<option>{{ h }}</option>{% endfor %}</select></div>
+        <div style="flex:0 0 auto"><button class="secondary" style="margin:0">Run</button></div></div>
+    </form>
+    <form method="post" action="/ui/admin/tamper">
+      <input type="hidden" name="mode" value="rewrite">
+      <label>Erase a transaction from history and re-mine every later block</label>
+      <select name="target">{% for h, tid, ttype in txs %}<option value="{{ tid }}" {% if ttype == 'CERT_STATUS_CHANGED' %}selected{% endif %}>#{{ h }} {{ ttype }} {{ tid[:8] }}</option>{% endfor %}</select>
+      <button class="secondary">Run (may take a few seconds — re-mining)</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>IDS alerts</h2>
+    <p class="muted">Live log-based IDS on every request (6+ failed logins or 21+ verification requests per minute from one IP, oversized payloads).</p>
+    <table>
+      {% for a in alerts %}<tr><td>{{ badge(a.rule) }}</td><td><code>{{ a.source_ip }}</code></td><td class="muted">{{ a.detail }}<br>{{ a.timestamp | ts }}</td></tr>
+      {% else %}<tr><td class="muted">No alerts. Try failing the login 6 times.</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Signer audit log</h2>
+    <p class="muted">Hash-chained log of every signing request the isolated signer received.</p>
+    <div class="scroll"><table>
+      <tr><th>#</th><th>Key</th><th>Domain</th><th>Outcome</th></tr>
+      {% for e in signer_log %}<tr><td>{{ e.seq }}</td><td><code>{{ e.key_id }}</code></td><td>{{ e.domain_tag_name }}</td><td>{{ badge('ok' if e.outcome == 'signed' else e.outcome) }}</td></tr>{% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,28 +1,67 @@
 {% extends "base.html" %}
-{% block title %}Verifier -- credsys{% endblock %}
+{% from "_macros.html" import badge, report %}
+{% block title %}Verifier — credsys{% endblock %}
 {% block content %}
 <h1>Verifier</h1>
-<p>Look up a certificate's ledger-derived status. This page needs no login
-(brief Section 8: public verify endpoints require no auth).</p>
+<p class="lead">No login needed (brief Section 8). Every check runs against live ledger state: the trust registry,
+the issuer signature, anchoring + checkpoint finality, key validity at the anchoring height, the validity window,
+the ledger-matched status list, disclosed claims' Merkle proofs, holder proof of possession, and the external witness.</p>
 
-<div class="card">
-  <form method="get" action="/ui/verifier/lookup">
-    <label>Certificate ID: <input type="text" name="cert_id" value="{{ cert_id or '' }}" required></label>
-    <button type="submit">Check status</button>
-  </form>
+<div class="grid">
+  <div class="card">
+    <h2>1 · Verify a holder (challenge session)</h2>
+    <p class="muted">Creates a single-use nonce bound to your verifier name. Give the session code to the holder.</p>
+    <form method="post" action="/ui/verifier/session">
+      <label>Verifier name</label><input name="verifier_id" value="Acme Corp HR" required>
+      <label>Claims you need (optional, space separated)</label><input name="requested_claims" placeholder="degree class">
+      <button>Start session</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>2 · Check a document (QR / PDF)</h2>
+    <p class="muted">Paste the QR payload; optionally upload the PDF to check it was not altered. Without the holder
+      this proves authenticity but not ownership.</p>
+    <form method="post" action="/ui/verifier/check" enctype="multipart/form-data">
+      <label>QR payload</label><textarea name="qr_payload" required></textarea>
+      <label>PDF (optional)</label><input type="file" name="pdf" accept="application/pdf">
+      <button>Verify document</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>3 · Quick status lookup</h2>
+    <form method="get" action="/ui/verifier/lookup">
+      <label>Certificate ID</label><input type="text" name="cert_id" value="{{ cert_id or '' }}" required>
+      <button>Check ledger status</button>
+    </form>
+    {% if result %}
+      <p>Ledger status of <code>{{ cert_id }}</code>: {{ badge(result) }}</p>
+      {% if result.startswith('UNKNOWN') %}<p class="muted">UNKNOWN (not found)</p>{% endif %}
+      <p class="muted">Status only — use a session or document check for full cryptographic verification.</p>
+    {% endif %}
+  </div>
 </div>
 
-{% if result %}
-<div class="card">
-  <h2>Result for <code>{{ cert_id }}</code></h2>
-  <p class="{{ 'ok' if result == 'ACTIVE' else 'bad' }}">{{ result }}</p>
+{% if doc_report %}
+<div class="card" style="margin-top:1rem">
+  <h2>Document check: <code>{{ doc_header.cert_id }}</code> from <code>{{ doc_header.issuer_id }}</code>
+    {% if not pdf_checked %}<span class="muted">(no PDF supplied)</span>{% endif %}</h2>
+  {{ report(doc_report) }}
 </div>
 {% endif %}
 
-<p><small>For a full cryptographic verification (signature, ledger anchoring,
-key-validity-at-height, status list, selective disclosure, holder
-proof-of-possession) use <code>credsys</code>'s verification pipeline
-(<code>credential/verify.py</code>) directly or via the CLI/API --
-this page demonstrates the status-lookup slice only; see
-docs/LIMITATIONS.md for the full scope note.</small></p>
+{% if sessions %}
+<div class="card" style="margin-top:1rem">
+  <h2>Recent sessions</h2>
+  <table>
+    <tr><th>Code</th><th>Verifier</th><th>Status</th><th>Certificate</th><th>Result</th></tr>
+    {% for s in sessions %}
+    <tr><td><a href="/ui/verifier/session/{{ s.session_id }}"><code>{{ s.session_id }}</code></a></td><td>{{ s.verifier_id }}</td>
+      <td>{{ badge(s.status) }}</td><td>{{ s.cert_id or '' }}</td>
+      <td>{% if s.report %}{{ badge(s.report.result) }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
 {% endblock %}

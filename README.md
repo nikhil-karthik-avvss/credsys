@@ -48,7 +48,7 @@ flowchart TB
     V1 -.checkpoint.-> WL
     W -- selective disclosure + PoP --> Verifier
     Verifier -- resolve trust/anchoring/status --> V1
-    A --> UI[4 Jinja2+HTMX pages]
+    A --> UI[Jinja2 UI: admin, issuer, holder, verifier, ledger]
 ```
 
 ## Quick start
@@ -58,11 +58,35 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 make check                  # lint + type + test
-./scripts/run_demo.sh       # seeds and runs the full demo flow, then serves the API/UI
+./scripts/run_demo.sh       # scripted full-flow trace, then the live system in demo mode
 ```
 
-Then visit `http://127.0.0.1:8000/ui/verifier` (also `/issuer`, `/holder`,
-`/admin`).
+Then open **http://127.0.0.1:8000/ui/**. Demo mode seeds 3 admins, issuer
+`ORG-0001` (onboarded by a real 2-of-3 council vote), issuer staff
+`maker1`/`checker1`, auditor `auditor1`, holders `alice` (with one
+credential) and `bob`. Password for all: `demo-pass-123`. Admins and the
+checker need a TOTP code, which you can get from the in-browser
+**Authenticator (demo)** page. `docs/DEMO_SCRIPT.md` is a step-by-step
+walkthrough for a live review.
+
+To start only the server: `credsys serve --demo` (or `--seed` to seed
+without the demo authenticator; neither flag for an empty deployment).
+Interactive API docs are at `/docs`.
+
+## What you can do end to end
+
+| Who | Where | What happens |
+|---|---|---|
+| Admins (2 of 3) | `/ui/admin` | Propose + approve issuer onboarding, key rotation and key revocation (with optional suspected-compromise height). Only mined once two different admins have signed. Create staff accounts. Integrity audit, tamper lab, IDS alerts, signer audit log. |
+| Issuer maker | `/ui/issuer` | Draft a credential for a holder, submit it, request revocation/suspension/reinstatement. |
+| Issuer checker | `/ui/issuer` | Approve: the claims are salted and Merkle-committed, the PDF is rendered, the signer signs (only with the checker's approval token), `CERT_ANCHORED` is mined, gossiped to 3 validators and checkpointed, and the credential lands in the holder's wallet. Approve/reject status changes. |
+| Holder | `/ui/holder` | See credentials, download PDF/QR, answer a verifier session by revealing chosen claims plus a proof-of-possession signature. |
+| Verifier (no login) | `/ui/verifier` | Open a challenge session and read the 11-step report; or check a QR payload + PDF; or look up status. |
+| Anyone | `/ui/ledger` | Blocks, transactions, Merkle inclusion proofs, validators, trust registry, status lists, witness log. |
+
+The same operations are available as a JSON API under `/api/v1/` (auth,
+`admin/*`, `certificates/*`, `status-requests/*`, `wallet/*`, `verify/*`,
+`ledger/*`, `issuers`, `status-lists/*`, `audit`, `ids/alerts`).
 
 ## CLI examples
 
@@ -72,7 +96,8 @@ credsys crypto caesar-break "KHOORZRUOG"
 credsys hash-digest "some text" --algo sha256 --crypto scratch
 credsys keygen --bits 2048 --crypto library
 credsys mine-block --difficulty 16 --crypto scratch
-credsys serve --port 8000
+credsys serve --port 8000 --demo
+credsys totp <hex-secret>   # authenticator-app stand-in
 ```
 
 ## Switching crypto providers
@@ -101,10 +126,12 @@ for why.
 - `docs/REPORT_SKELETON.md` -- lab report outline.
 - `docs/PROGRESS.md` -- milestone-by-milestone build log.
 - `docs/IDS_SETUP.md` -- running Snort or the pyids fallback.
+- `docs/DEMO_SCRIPT.md` -- click-by-click walkthrough of the live system.
 
 ## Project layout
 
 See `docs/DECISIONS.md` for why the repo root is used directly rather than
 a nested `credsys/` wrapper directory. Source lives under `src/credsys/`;
+the running deployment (wiring of all components) under `src/credsys/services/`;
 tests under `tests/{unit,integration,attacks}/`; runnable attack demos under
 `attacks/`; benchmarks under `bench/`; operational scripts under `scripts/`.

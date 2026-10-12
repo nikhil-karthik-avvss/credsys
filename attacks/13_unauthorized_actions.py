@@ -1,6 +1,7 @@
 """Attack 13: Unauthorized actions -- maker approves own draft, admin issues
 a certificate, a single admin approves an issuer, an expired token is used,
-and a role-escalation attempt. Expected: all denied.
+a role-escalation attempt, and self-registering a privileged account.
+Expected: all denied.
 """
 
 from __future__ import annotations
@@ -27,21 +28,35 @@ def _client() -> TestClient:
     return TestClient(create_app(provider=ScratchProvider(), token_hmac_key=b"\x09" * 32))
 
 
-def _register_and_login(client: TestClient, user_id: str, role: str) -> str:
+def _register_and_login(
+    client: TestClient, user_id: str, role: str, issuer_id: str | None = None
+) -> str:
+    """Holders self-register; staff accounts are created by an admin (here
+    directly on the account service, as the admin endpoint would)."""
     password = "a-long-password"
-    client.post(
-        "/api/v1/auth/register", json={"user_id": user_id, "password": password, "role": role}
-    )
+    if role == "holder":
+        client.post(
+            "/api/v1/auth/register", json={"user_id": user_id, "password": password, "role": role}
+        )
+    else:
+        client.app.state.system.accounts.register(  # type: ignore[attr-defined]
+            user_id, password, role, issuer_id=issuer_id
+        )
     r = client.post("/api/v1/auth/login", json={"user_id": user_id, "password": password})
     return str(r.json()["access_token"])
 
 
 def _maker_self_approval_denied(client: TestClient) -> bool:
-    maker_token = _register_and_login(client, "maker-attack", "issuer_maker")
+    maker_token = _register_and_login(client, "maker-attack", "issuer_maker", "ORG-0001")
+    _register_and_login(client, "holder-x", "holder")
     client.post(
         "/api/v1/certificates",
-        json={"cert_id": "cert-x", "issuer_id": "ORG-0001", "claims": {}},
+        json={"cert_id": "cert-x", "issuer_id": "ORG-0001", "holder_id": "holder-x",
+              "claims": {"degree": "BSc"}},
         headers={"Authorization": f"Bearer {maker_token}"},
+    )
+    client.post(
+        "/api/v1/certificates/cert-x/submit", headers={"Authorization": f"Bearer {maker_token}"}
     )
     resp = client.post(
         "/api/v1/certificates/cert-x/approve", headers={"Authorization": f"Bearer {maker_token}"}
@@ -106,6 +121,14 @@ def _role_escalation_denied(client: TestClient) -> bool:
     return resp.status_code == 403
 
 
+def _privileged_self_registration_denied(client: TestClient) -> bool:
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={"user_id": "mallory", "password": "a-long-password", "role": "issuer_checker"},
+    )
+    return resp.status_code == 403
+
+
 def run() -> AttackResult:
     provider = ScratchProvider()
     client = _client()
@@ -116,14 +139,15 @@ def run() -> AttackResult:
         "single_admin_denied": _single_admin_approval_denied(provider),
         "expired_token_denied": _expired_token_denied(provider),
         "role_escalation_denied": _role_escalation_denied(client),
+        "privileged_self_registration_denied": _privileged_self_registration_denied(client),
     }
     return AttackResult(
         name="13 Unauthorized actions",
         description=(
             "Maker-self-approval, admin-issues-cert, single-admin-approval, "
-            "expired token, and role escalation."
+            "expired token, role escalation, and privileged self-registration."
         ),
-        expected="all five denied",
+        expected="all six denied",
         actual=", ".join(f"{k}={v}" for k, v in results.items()),
         detected=all(results.values()),
     )

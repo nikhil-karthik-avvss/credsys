@@ -87,6 +87,7 @@ def verify_credential(
     pop_response: PoPResponse | None = None,
     nonce_store: NonceStore | None = None,
     holder_public_key: RSAKeyData | None = None,
+    holder_key_matches_header: bool | None = None,
     require_holder_binding: bool = True,
     anchored_height_is_final: Callable[[int], bool] | None = None,
     witness_mismatch: bool = False,
@@ -230,6 +231,16 @@ def verify_credential(
     # 10. Holder proof of possession.
     pop_ok = False
     if pop_response is not None and holder_public_key is not None and nonce_store is not None:
+        if holder_key_matches_header is False:
+            report.add(
+                "pop", "fail", "presented holder key does not match the credential's holder_pub"
+            )
+            report.result = POP_FAILED
+            return report
+        if pop_response.cert_id != header.cert_id:
+            report.add("pop", "fail", "proof of possession is bound to a different certificate")
+            report.result = POP_FAILED
+            return report
         pop_ok = verify_pop(provider, holder_public_key, pop_response, nonce_store)
         if not pop_ok:
             report.add("pop", "fail", "proof of possession failed")
